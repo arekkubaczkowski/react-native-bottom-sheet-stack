@@ -11,7 +11,7 @@ import { cleanupSheetRef, getSheetRef, setSheetRef } from './refsMap';
 export const useBottomSheetManager = () => {
   const bottomSheetManagerContext = useMaybeBottomSheetManagerContext();
 
-  const storeOpen = useOpen();
+  const storeOpen = useOpen(bottomSheetManagerContext);
   const storeClearGroup = useClearGroup();
   const setBackdrop = useSetBackdrop();
 

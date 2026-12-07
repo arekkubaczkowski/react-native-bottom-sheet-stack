@@ -78,7 +78,7 @@ export function useBottomSheetControl<T extends BottomSheetPortalId>(
 ): UseBottomSheetControlReturn<T> {
   const bottomSheetManagerContext = useMaybeBottomSheetManagerContext();
 
-  const storeOpen = useOpen();
+  const storeOpen = useOpen(bottomSheetManagerContext);
   const storeUpdateParams = useUpdateParams();
   const setBackdrop = useSetBackdrop();
 

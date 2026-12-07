@@ -69,7 +69,7 @@ export const useBottomSheetStore = create(
     sheetsById: {},
     stackOrderByGroup: {},
 
-    open: (sheet, mode = 'push'): OpenResult => {
+    open: (sheet, mode, nested): OpenResult => {
       const state = get();
       const existingSheet = state.sheetsById[sheet.id];
 
@@ -93,6 +93,19 @@ export const useBottomSheetStore = create(
         return { opened: false, id: sheet.id, reason: 'group-busy' };
       }
 
+      if (mode === undefined && nested) {
+        const stack = getGroupStack(state.stackOrderByGroup, sheet.groupId);
+        const parentId = getTopSheetId(stack);
+        if (
+          parentId &&
+          state.sheetsById[parentId]?.status === 'open' &&
+          stack.includes(nested.sourceId) &&
+          state.sheetsById[nested.sourceId]?.status !== 'closing'
+        ) {
+          mode = nested.resolve({ parentId, target: sheet });
+        }
+      }
+
       const fields = toStoreFields(sheet);
 
       // Past the guards an existing record is always a persistent sheet, and
@@ -114,7 +127,7 @@ export const useBottomSheetStore = create(
         const updatedSheetsById = applyModeToTopSheet(
           current.sheetsById,
           groupStack,
-          mode
+          mode ?? 'push'
         );
 
         const newSheet: BottomSheetState = existingSheet

@@ -86,6 +86,11 @@ export type OpenPayload =
       kind: 'portal';
     });
 
+export type ResolveNestedOpenMode = (args: {
+  parentId: string;
+  target: OpenPayload;
+}) => OpenMode | undefined;
+
 /** What `mount()` accepts — a persistent sheet, pre-registered as hidden. */
 export type MountPayload = OpenPayloadBase;
 
@@ -182,7 +187,11 @@ export interface BottomSheetStoreState {
 }
 
 export interface BottomSheetStoreActions {
-  open(sheet: OpenPayload, mode?: OpenMode): OpenResult;
+  open(
+    sheet: OpenPayload,
+    mode?: OpenMode,
+    nested?: { sourceId: string; resolve: ResolveNestedOpenMode }
+  ): OpenResult;
   markOpen(id: string): void;
   startClosing(id: string): void;
   finishClosing(id: string): void;
