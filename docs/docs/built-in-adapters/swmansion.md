@@ -46,7 +46,7 @@ Software Mansion's sheet is **fully controlled**: it exposes no imperative ref, 
 
 | Manager action / event | What the adapter does |
 | --- | --- |
-| `expand()` | Sets `index` to `expandedIndex` (defaults to the last detent). If the sheet already rests there, the native sheet stays silent, so the adapter reports **opened** itself |
+| `expand()` | Selects the opening or restored detent described below. If the sheet already rests there, the native sheet stays silent, so the adapter reports **opened** itself |
 | `close()` | Sets `index` back to the closed detent. If the sheet already rests there, the adapter reports **closed** itself |
 | `onSettle(i)` on an open detent | Reports **opened**. If the manager is already closing the sheet — the user caught it mid-close and flung it back up — the sheet goes back down instead |
 | `onSettle(i)` on the closed detent | Reports **closed** only while the manager is closing the sheet. If the manager never agreed to close it — an `onBeforeClose` interceptor declined or is still deciding — the sheet goes back up to its open detent |
@@ -59,6 +59,26 @@ Software Mansion's sheet is **fully controlled**: it exposes no imperative ref, 
 :::info Closed detent
 The detent at index `0` must be closed (`0` or `'0%'`) so the manager can close the sheet, and at least one open detent must follow it — this matches the library's default `detents` of `[0, 'content']`. A dev-mode warning fires once if it doesn't.
 :::
+
+## Opening position
+
+For a child that should normally open halfway and may inherit a nested opening position, declare its supported detents and use a fallback index.
+
+```tsx
+<SwmansionSheetAdapter detents={[0, '50%', '100%']} defaultExpandedIndex={1}>
+  {children}
+</SwmansionSheetAdapter>
+```
+
+On a fresh open, SWM uses the first applicable choice in this order:
+
+1. An explicit `expandedIndex` on the child.
+2. An `initialDetent` matching an open value in the child’s detent list. The open call’s value takes precedence over the provider’s hint. The adapter compares configured values, including the `value` of detent objects.
+3. `defaultExpandedIndex`, or the last detent if omitted.
+
+A wrapper that currently supplies `expandedIndex={1}` as a default can pass `defaultExpandedIndex={1}` to allow inheritance. The hint seeds each new open, including a persistent sheet’s next open. Gestures then move the sheet freely. A fixed-height sheet keeps its own detents.
+
+Before `switch` hides the parent, the stack samples its visible detent. Returning to the parent restores that value if it still exists. During a drag, the adapter samples the continuous native index and rounds to the nearest open detent. The adapter uses the existing UI-thread position signal on iOS and Android.
 
 ## Props
 

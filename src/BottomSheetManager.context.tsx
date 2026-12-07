@@ -1,11 +1,11 @@
 import React from 'react';
 import type { BackdropConfig } from './backdrop.types';
-import type { ResolveNestedOpenMode } from './store/types';
+import type { ResolveNestedOpen } from './store/types';
 import type { ScaleConfig } from './useScaleAnimation';
 
 export interface BottomSheetManagerContextValue {
   groupId: string;
-  resolveNestedOpenMode?: ResolveNestedOpenMode;
+  resolveNestedOpen?: ResolveNestedOpen;
   scaleConfig?: ScaleConfig;
   backdrop?: BackdropConfig | false;
 }

@@ -2,7 +2,8 @@ import type { PropsWithChildren } from 'react';
 import { act, renderHook } from '@testing-library/react-native';
 import { BottomSheetContext } from '../BottomSheet.context';
 import { BottomSheetManagerProvider } from '../BottomSheetManager.provider';
-import type { OpenMode, ResolveNestedOpenMode } from '../index';
+import type { OpenMode, ResolveNestedOpen } from '../index';
+import { setSheetRef } from '../refsMap';
 import { useBottomSheetManager } from '../useBottomSheetManager';
 import { useBottomSheetControl } from '../useBottomSheetControl';
 import { openAndSettle, setupSheetTest, statusOf, store } from './testUtils';
@@ -14,12 +15,12 @@ const portalId = 'portal-mode-sheet-a';
 
 function renderOpener(
   sourceId?: string,
-  resolve: ResolveNestedOpenMode = () => 'switch'
+  resolve: ResolveNestedOpen = () => ({ mode: 'switch' })
 ) {
   const resolver = jest.fn(resolve);
   function Wrapper({ children }: PropsWithChildren) {
     return (
-      <BottomSheetManagerProvider id="g1" resolveNestedOpenMode={resolver}>
+      <BottomSheetManagerProvider id="g1" resolveNestedOpen={resolver}>
         <BottomSheetContext.Provider
           value={sourceId ? { id: sourceId } : undefined}
         >
@@ -43,13 +44,17 @@ it.each([
   ['switch', 'hidden'],
   ['replace', 'closing'],
 ] as const)(
-  'uses explicit %s without calling the resolver',
+  'keeps explicit %s when resolving the missing detent',
   (mode: OpenMode, status) => {
     openAndSettle('parent');
-    const { result, resolver } = renderOpener('parent');
+    const { result, resolver } = renderOpener('parent', () => ({
+      mode: 'switch',
+      initialDetent: '50%',
+    }));
     act(() => expect(result.current.portal({ mode })).toBe(true));
-    expect(resolver).not.toHaveBeenCalled();
+    expect(resolver).toHaveBeenCalledTimes(1);
     expect(statusOf('parent')).toBe(status);
+    expect(store().sheetsById[portalId]?.initialDetent).toBe('50%');
   }
 );
 
@@ -58,12 +63,20 @@ it('passes the current top to a callback captured lower in the stack', () => {
   const { result, resolver, rerender } = renderOpener('origin');
   const { inline, portal } = result.current;
   act(() => openAndSettle('menu'));
+  setSheetRef('menu', {
+    current: {
+      expand: jest.fn(),
+      close: jest.fn(),
+      getVisibleDetent: () => '75%',
+    },
+  });
   rerender({});
   expect(result.current.inline).toBe(inline);
   expect(result.current.portal).toBe(portal);
   act(() => expect(inline(<Sheet />, { id: 'target' })).toBe('target'));
   expect(resolver).toHaveBeenCalledWith({
     parentId: 'menu',
+    parentDetent: '75%',
     target: expect.objectContaining({
       kind: 'inline',
       id: 'target',
@@ -136,4 +149,38 @@ it('opens while the top is closing without changing its closing status', () => {
   });
   expect(resolver).not.toHaveBeenCalled();
   expect(statusOf('top')).toBe('closing');
+});
+
+it('preserves an explicit initial detent while resolving mode', () => {
+  openAndSettle('parent');
+  const { result } = renderOpener('parent', () => ({
+    mode: 'replace',
+    initialDetent: '50%',
+  }));
+  act(() =>
+    expect(
+      result.current.inline(<Sheet />, { id: 'editor', initialDetent: '100%' })
+    ).toBe('editor')
+  );
+  expect(statusOf('parent')).toBe('closing');
+  expect(store().sheetsById.editor?.initialDetent).toBe('100%');
+});
+
+it('skips resolution when both open options are explicit', () => {
+  openAndSettle('parent');
+  const { result, resolver } = renderOpener('parent');
+  act(() =>
+    expect(result.current.portal({ mode: 'push', initialDetent: 320 })).toBe(
+      true
+    )
+  );
+  expect(resolver).not.toHaveBeenCalled();
+});
+
+it('allows a fixed-height target to push without a position', () => {
+  openAndSettle('parent');
+  const { result } = renderOpener('parent', () => ({ mode: 'push' }));
+  act(() => expect(result.current.portal()).toBe(true));
+  expect(statusOf('parent')).toBe('open');
+  expect(store().sheetsById[portalId]?.initialDetent).toBeUndefined();
 });

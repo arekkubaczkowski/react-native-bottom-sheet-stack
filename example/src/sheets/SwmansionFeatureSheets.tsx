@@ -17,6 +17,7 @@ import Animated, {
 import {
   type SheetAdapterRef,
   useBottomSheetContext,
+  useBottomSheetManager,
   useOnBeforeClose,
 } from 'react-native-bottom-sheet-stack';
 import { SwmansionSheetAdapter } from 'react-native-bottom-sheet-stack/swmansion';
@@ -30,12 +31,13 @@ const DETENT_LABELS = ['closed', 'half', 'full'] as const;
 
 export const SwmansionDetentsSheet = ({ ref }: SheetRef) => {
   const { close } = useBottomSheetContext();
+  const { open } = useBottomSheetManager();
   const [expandedIndex, setExpandedIndex] = React.useState(2);
 
   return (
     <SwmansionSheetAdapter
       ref={ref}
-      detents={[0, '40%', '100%']}
+      detents={[0, '50%', '100%']}
       expandedIndex={expandedIndex}
       onIndexChange={(next) => {
         if (next > 0) {
@@ -60,6 +62,10 @@ export const SwmansionDetentsSheet = ({ ref }: SheetRef) => {
             <SmallButton title="Half" onPress={() => setExpandedIndex(1)} />
             <SmallButton title="Full" onPress={() => setExpandedIndex(2)} />
           </View>
+          <SecondaryButton
+            title="Preview at this height"
+            onPress={() => open(<DetentPreview />, { id: 'detent-preview' })}
+          />
           {Array.from({ length: 30 }, (_, row) => (
             <Text key={row} style={styles.listRow}>
               Row {row + 1}
@@ -71,6 +77,23 @@ export const SwmansionDetentsSheet = ({ ref }: SheetRef) => {
     </SwmansionSheetAdapter>
   );
 };
+
+function DetentPreview({ ref }: SheetRef) {
+  const { close } = useBottomSheetContext();
+  return (
+    <SwmansionSheetAdapter
+      ref={ref}
+      detents={[0, '50%', '100%']}
+      defaultExpandedIndex={1}
+      handle
+    >
+      <View style={styles.body}>
+        <Text style={sharedStyles.h1}>Detent preview</Text>
+        <SecondaryButton title="Back to detents" onPress={close} />
+      </View>
+    </SwmansionSheetAdapter>
+  );
+}
 
 export const SwmansionInterceptedSheet = ({ ref }: SheetRef) => {
   const { close } = useBottomSheetContext();

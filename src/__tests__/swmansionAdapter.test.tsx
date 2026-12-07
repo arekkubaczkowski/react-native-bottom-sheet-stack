@@ -1,7 +1,11 @@
-import { type ComponentProps, type ReactElement } from 'react';
+import {
+  type ComponentProps,
+  type PropsWithChildren,
+  type ReactElement,
+} from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { act, render } from '@testing-library/react-native';
+import { act, render, renderHook } from '@testing-library/react-native';
 import {
   useAnimatedStyle,
   useEvent,
@@ -19,6 +23,7 @@ import type { SheetAdapterRef } from '../adapter.types';
 import { ensureAnimatedIndex, getAnimatedIndex } from '../animatedRegistry';
 import { initBottomSheetCoordinator } from '../bottomSheetCoordinator';
 import { setOnBeforeClose } from '../onBeforeCloseRegistry';
+import { useBottomSheetControl } from '../useBottomSheetControl';
 import { setSheetRef } from '../refsMap';
 import { portal, setupSheetTest, stackOf, statusOf, store } from './testUtils';
 
@@ -254,6 +259,107 @@ describe('lifecycle', () => {
     await flushFrames(2);
 
     expect(statusOf('a')).toBe('open');
+  });
+
+  it.each([
+    { start: 1, dragged: 2, detent: '100%', childIndex: 3 },
+    { start: 2, dragged: 1, detent: '50%', childIndex: 2 },
+  ])(
+    'inherits $detent and restores it after switch',
+    async ({ start, dragged, detent, childIndex }) => {
+      unsubscribe = initBottomSheetCoordinator('g1');
+      (useEvent as jest.Mock).mockImplementation((handler) => handler);
+      const parent = () =>
+        mockNativeProps.filter((props) => props.settleDuration === 301).at(-1)!;
+      const child = () =>
+        mockNativeProps.filter((props) => props.settleDuration === 302).at(-1)!;
+      const childId = 'portal-mode-sheet-a';
+      renderPersistent(
+        {
+          detents: [0, '25%', '50%', '100%'],
+          defaultExpandedIndex: 1,
+          settleDuration: 302,
+        },
+        childId
+      );
+      renderOpening({
+        detents: [0, '50%', '100%'],
+        expandedIndex: start,
+        settleDuration: 301,
+      });
+      await flushFrames();
+      act(() => parent().onSettle(start));
+      act(() => {
+        parent().onIndexChange(dragged);
+        parent().onPositionChange({ index: dragged, position: dragged * 300 });
+      });
+      act(() => parent().onSettle(dragged));
+      const { result } = renderHook(() => useBottomSheetControl(childId), {
+        wrapper: ({ children }: PropsWithChildren) => (
+          <BottomSheetManagerProvider
+            id="g1"
+            resolveNestedOpen={({ parentDetent }) => ({
+              mode: 'switch',
+              initialDetent: parentDetent,
+            })}
+          >
+            <BottomSheetContext.Provider value={{ id: 'a' }}>
+              {children}
+            </BottomSheetContext.Provider>
+          </BottomSheetManagerProvider>
+        ),
+      });
+      act(() => expect(result.current.open()).toBe(true));
+      expect(store().sheetsById[childId]?.initialDetent).toBe(detent);
+      await flushFrames();
+      expect(parent().index).toBe(0);
+      expect(child().index).toBe(childIndex);
+      act(() => {
+        parent().onPositionChange({ index: 0, position: 0 });
+        parent().onSettle(0);
+        child().onSettle(childIndex);
+        child().onIndexChange(1);
+      });
+      expect(child().index).toBe(1);
+      act(() => store().startClosing(childId));
+      await flushFrames();
+      expect(parent().index).toBe(dragged);
+      act(() => {
+        parent().onSettle(dragged);
+        child().onSettle(0);
+      });
+      expect(statusOf('a')).toBe('open');
+      act(() => {
+        store().open(portal(childId));
+      });
+      await flushFrames();
+      expect(child().index).toBe(1);
+    }
+  );
+
+  it.each([
+    { detents: [0, 320], expected: 1 },
+    { detents: [0, 320, 640], expected: 2 },
+  ])(
+    'uses the child configuration for an unsupported detent',
+    ({ detents, expected }) => {
+      store().open({ ...portal('child'), initialDetent: '50%' });
+      render(tree('child', makeAdapterRef(), { detents }, false));
+      expect(native().index).toBe(expected);
+    }
+  );
+
+  it('gives an explicit adapter expandedIndex priority over a matching hint', () => {
+    store().open({ ...portal('child'), initialDetent: '50%' });
+    render(
+      tree(
+        'child',
+        makeAdapterRef(),
+        { detents: [0, '50%', '100%'], expandedIndex: 2 },
+        false
+      )
+    );
+    expect(native().index).toBe(2);
   });
 
   it('restores a sheet the user dragged closed when an interceptor declines the close', async () => {
@@ -1155,4 +1261,17 @@ describe('position stream', () => {
     expect(after.value).toBe(300);
     expect(getAnimatedIndex('a')!.value).toBe(-0.75);
   });
+});
+
+it('samples live drag progress before native reports the new snap index', () => {
+  (useEvent as jest.Mock).mockImplementation((handler) => handler);
+  const { ref } = renderOpening({
+    detents: [0, '20%', '55%', '90%'],
+    expandedIndex: 1,
+  });
+  settle(1);
+  native().onPositionChange({ index: 2.7, position: 610 });
+  expect(ref.current?.getVisibleDetent?.()).toBe('90%');
+  native().onPositionChange({ index: 1.7, position: 430 });
+  expect(ref.current?.getVisibleDetent?.()).toBe('55%');
 });

@@ -11,8 +11,8 @@ Root provider that manages the bottom sheet stack.
 ```tsx
 <BottomSheetManagerProvider
   id="default"
-  resolveNestedOpenMode={({ parentId }) =>
-    parentId === 'menu' ? 'replace' : undefined
+  resolveNestedOpen={({ target, parentDetent }) =>
+    target.id === 'editor' ? { mode: 'switch', initialDetent: parentDetent } : undefined
   }
   scaleConfig={{ scale: 0.92, translateY: 0, borderRadius: 24 }}
 >
@@ -27,7 +27,7 @@ Root provider that manages the bottom sheet stack.
 | `id` | `string` | Yes | Unique identifier for this stack group |
 | `scaleConfig` | `ScaleConfig` | No | Scale animation configuration |
 | `backdrop` | `BackdropConfig \| false` | No | The group's default backdrop; `false` disables it for the whole group. A sheet overrides it with the `backdrop` prop on its adapter. See [Backdrop](/backdrop) |
-| `resolveNestedOpenMode` | `ResolveNestedOpenMode` | No | Selects a mode when an active sheet opens another sheet in the same group. Receives the currently open top sheet’s `parentId` and the inline or portal `target` payload. Persistent targets use the portal payload. An explicit `mode` takes precedence. Root opens and an `undefined` result default to `push`. |
+| `resolveNestedOpen` | `ResolveNestedOpen` | No | Select the mode and initial detent for an open from an active sheet in this group. See [Nested opens](/navigation-modes#nested-opens). |
 | `children` | `ReactNode` | Yes | App content |
 
 ---

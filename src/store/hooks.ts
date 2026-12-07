@@ -82,8 +82,8 @@ export function useOpen(manager: BottomSheetManagerContextValue | null) {
     const nested =
       sourceId &&
       manager?.groupId === target.groupId &&
-      manager.resolveNestedOpenMode
-        ? { sourceId, resolve: manager.resolveNestedOpenMode }
+      manager.resolveNestedOpen
+        ? { sourceId, resolve: manager.resolveNestedOpen }
         : undefined;
     return useBottomSheetStore.getState().open(target, mode, nested);
   });
