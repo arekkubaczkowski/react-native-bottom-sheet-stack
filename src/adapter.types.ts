@@ -15,6 +15,7 @@ export interface SheetAdapterRef {
   expand(): void;
   close(): void;
   /** Nearest visible open detent, sampled only when opening another sheet. */
+  getVisiblePosition?(): { index: number; detent: SheetDetent } | undefined;
   getVisibleDetent?(): SheetDetent | undefined;
 }
 

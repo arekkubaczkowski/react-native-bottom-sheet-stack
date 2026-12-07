@@ -55,17 +55,35 @@ export const SwmansionDetentsSheet = ({ ref }: SheetRef) => {
           <Badge label="detents" color={colors.cyan} />
           <Text style={sharedStyles.h1}>Detents</Text>
           <Text style={sharedStyles.text}>
-            Index: {expandedIndex} ({DETENT_LABELS[expandedIndex]}). Drag
-            between half and full, or move the open sheet with the buttons.
+            Index: {expandedIndex} ({DETENT_LABELS[expandedIndex]}). Preview
+            detents: 25%, 50%, 100%.
           </Text>
           <View style={styles.row}>
             <SmallButton title="Half" onPress={() => setExpandedIndex(1)} />
             <SmallButton title="Full" onPress={() => setExpandedIndex(2)} />
           </View>
-          <SecondaryButton
-            title="Preview at this height"
-            onPress={() => open(<DetentPreview />, { id: 'detent-preview' })}
-          />
+          <View style={styles.row}>
+            <SmallButton
+              title="Match height"
+              onPress={() =>
+                open(<DetentPreview />, {
+                  id: 'detent-preview',
+                  mode: 'switch',
+                  initialDetent: ({ parentDetent }) => parentDetent,
+                })
+              }
+            />
+            <SmallButton
+              title="Match index"
+              onPress={() =>
+                open(<DetentPreview />, {
+                  id: 'detent-preview',
+                  mode: 'switch',
+                  initialIndex: ({ parentIndex }) => parentIndex,
+                })
+              }
+            />
+          </View>
           {Array.from({ length: 30 }, (_, row) => (
             <Text key={row} style={styles.listRow}>
               Row {row + 1}
@@ -83,8 +101,8 @@ function DetentPreview({ ref }: SheetRef) {
   return (
     <SwmansionSheetAdapter
       ref={ref}
-      detents={[0, '50%', '100%']}
-      defaultExpandedIndex={1}
+      detents={[0, '25%', '50%', '100%']}
+      defaultIndex={1}
       handle
     >
       <View style={styles.body}>

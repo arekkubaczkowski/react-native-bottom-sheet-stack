@@ -15,6 +15,7 @@ export type OpenMode = 'push' | 'switch' | 'replace';
 export interface BottomSheetState {
   groupId: string;
   id: string;
+  initialIndex?: number;
   initialDetent?: SheetDetent;
   /** Captured before switch hides this sheet; cleared on a fresh open. */
   restoreDetent?: SheetDetent;
@@ -60,6 +61,7 @@ export type PublicBottomSheetState = Pick<
 
 /** Fields every open payload carries, regardless of how the sheet renders. */
 interface OpenPayloadBase {
+  initialIndex?: number;
   initialDetent?: SheetDetent;
   id: string;
   groupId: string;
@@ -93,6 +95,18 @@ export type OpenPayload =
 /** A configured snap point, expressed in the target adapter’s detent units. */
 export type SheetDetent = number | `${number}%` | 'content';
 
+export interface InitialPositionContext {
+  parentId?: string;
+  parentIndex?: number;
+  parentDetent?: SheetDetent;
+}
+
+type OpeningValue<T> = T | ((context: InitialPositionContext) => T | undefined);
+
+export type InitialPositionOptions =
+  | { initialIndex?: OpeningValue<number>; initialDetent?: never }
+  | { initialDetent?: OpeningValue<SheetDetent>; initialIndex?: never };
+
 export type ResolveNestedOpen = (args: {
   parentId: string;
   target: OpenPayload;
@@ -100,7 +114,10 @@ export type ResolveNestedOpen = (args: {
 }) => { mode?: OpenMode; initialDetent?: SheetDetent } | undefined;
 
 /** What `mount()` accepts — a persistent sheet, pre-registered as hidden. */
-export type MountPayload = Omit<OpenPayloadBase, 'initialDetent'>;
+export type MountPayload = Omit<
+  OpenPayloadBase,
+  'initialIndex' | 'initialDetent'
+>;
 
 /** Why an `open()` call did not put the sheet on the stack. */
 export type OpenRejectionReason =
@@ -198,7 +215,8 @@ export interface BottomSheetStoreActions {
   open(
     sheet: OpenPayload,
     mode?: OpenMode,
-    nested?: { sourceId: string; resolve: ResolveNestedOpen }
+    nested?: { sourceId: string; resolve?: ResolveNestedOpen },
+    position?: InitialPositionOptions
   ): OpenResult;
   markOpen(id: string): void;
   startClosing(id: string): void;

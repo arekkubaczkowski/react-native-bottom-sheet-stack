@@ -75,6 +75,8 @@ export interface SwmansionSheetAdapterProps
    */
   expandedIndex?: number;
   /** Fallback opening index when neither expandedIndex nor a matching initialDetent is supplied. */
+  defaultIndex?: number;
+  /** @deprecated Use defaultIndex. */
   defaultExpandedIndex?: number;
   /**
    * Updated on the UI thread during motion and drags. The value is the native
@@ -172,6 +174,7 @@ export const SwmansionSheetAdapter = React.forwardRef<
       backdrop,
       detents: detentsProp,
       expandedIndex,
+      defaultIndex,
       defaultExpandedIndex,
       onIndexChange,
       onSettle,
@@ -204,6 +207,7 @@ export const SwmansionSheetAdapter = React.forwardRef<
     const detents = getDetents(detentsProp, fullHeight);
     const motion = useSwmansionMotion(id, ref, detents, {
       expandedIndex,
+      defaultIndex,
       defaultExpandedIndex,
       onIndexChange,
       onSettle,

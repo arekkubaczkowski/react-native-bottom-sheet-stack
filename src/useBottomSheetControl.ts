@@ -9,7 +9,7 @@ import {
   type OpenMode,
 } from './store';
 import type {
-  SheetDetent,
+  InitialPositionOptions,
   CascadeOptions,
   CloseAllResult,
   CloseResult,
@@ -25,7 +25,6 @@ import { getSheetRef, setSheetRef } from './refsMap';
 
 interface BaseOpenOptions<TParams> {
   mode?: OpenMode;
-  initialDetent?: SheetDetent;
   scaleBackground?: boolean;
   /**
    * @deprecated Configure the backdrop on the sheet's adapter instead:
@@ -37,10 +36,8 @@ interface BaseOpenOptions<TParams> {
   params?: TParams;
 }
 
-type OpenOptions<T extends BottomSheetPortalId> = Omit<
-  BaseOpenOptions<BottomSheetPortalParams<T>>,
-  'params'
-> &
+type OpenOptions<T extends BottomSheetPortalId> = InitialPositionOptions &
+  Omit<BaseOpenOptions<BottomSheetPortalParams<T>>, 'params'> &
   (HasParams<T> extends true
     ? { params: BottomSheetPortalParams<T> }
     : { params?: BottomSheetPortalParams<T> });
@@ -96,11 +93,11 @@ export function useBottomSheetControl<T extends BottomSheetPortalId>(
         kind: 'portal',
         id,
         groupId,
-        initialDetent: options?.initialDetent,
         scaleBackground: options?.scaleBackground,
         params: options?.params as Record<string, unknown>,
       },
-      options?.mode
+      options?.mode,
+      options
     );
 
     // Registered only after the store accepts the sheet, so a rejected open

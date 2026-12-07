@@ -31,11 +31,6 @@ export default function App() {
         <GestureHandlerRootView style={sharedStyles.root}>
           <BottomSheetManagerProvider
             id="default"
-            resolveNestedOpen={({ target, parentDetent }) =>
-              target.id === 'detent-preview'
-                ? { mode: 'switch', initialDetent: parentDetent }
-                : undefined
-            }
             scaleConfig={{ scale: 0.92, translateY: 0, borderRadius: 24 }}
           >
             <BottomSheetScaleView>

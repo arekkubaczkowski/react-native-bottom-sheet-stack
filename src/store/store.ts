@@ -70,7 +70,7 @@ export const useBottomSheetStore = create(
     sheetsById: {},
     stackOrderByGroup: {},
 
-    open: (sheet, mode, nested): OpenResult => {
+    open: (sheet, mode, nested, position): OpenResult => {
       const state = get();
       const existingSheet = state.sheetsById[sheet.id];
 
@@ -96,22 +96,54 @@ export const useBottomSheetStore = create(
 
       const stack = getGroupStack(state.stackOrderByGroup, sheet.groupId);
       const parentId = getTopSheetId(stack);
-      const canResolve =
+      const hasParent =
         nested &&
         parentId &&
         state.sheetsById[parentId]?.status === 'open' &&
         stack.includes(nested.sourceId) &&
-        state.sheetsById[nested.sourceId]?.status !== 'closing' &&
-        (mode === undefined || sheet.initialDetent === undefined);
-      const parentDetent =
-        parentId && (canResolve || mode === 'switch')
-          ? getSheetRef(parentId)?.current?.getVisibleDetent?.()
+        state.sheetsById[nested.sourceId]?.status !== 'closing';
+      const indexOption = position?.initialIndex ?? sheet.initialIndex;
+      const detentOption = position?.initialDetent ?? sheet.initialDetent;
+      const explicitPosition =
+        indexOption !== undefined || detentOption !== undefined;
+      const policy =
+        hasParent && (mode === undefined || !explicitPosition)
+          ? nested.resolve
           : undefined;
-      const resolved = canResolve
-        ? nested.resolve({ parentId, target: sheet, parentDetent })
-        : undefined;
+      const needsContext =
+        typeof indexOption === 'function' || typeof detentOption === 'function';
+      const sample = mode === 'switch' || policy || (hasParent && needsContext);
+      const adapter =
+        parentId && sample ? getSheetRef(parentId)?.current : undefined;
+      const visible = adapter?.getVisiblePosition?.();
+      const parentDetent = adapter?.getVisiblePosition
+        ? visible?.detent
+        : adapter?.getVisibleDetent?.();
+      const context = hasParent
+        ? { parentId, parentIndex: visible?.index, parentDetent }
+        : {};
+      const initialIndex =
+        typeof indexOption === 'function' ? indexOption(context) : indexOption;
+      const requestedDetent =
+        typeof detentOption === 'function'
+          ? detentOption(context)
+          : detentOption;
+      const resolved =
+        parentId && policy
+          ? policy({
+              parentId,
+              parentDetent,
+              target: {
+                ...sheet,
+                initialIndex,
+                initialDetent: requestedDetent,
+              },
+            })
+          : undefined;
       const openMode = mode ?? resolved?.mode ?? 'push';
-      const initialDetent = sheet.initialDetent ?? resolved?.initialDetent;
+      const initialDetent = explicitPosition
+        ? requestedDetent
+        : resolved?.initialDetent;
       const fields = toStoreFields(sheet);
 
       // Past the guards an existing record is always a persistent sheet, and
@@ -140,6 +172,7 @@ export const useBottomSheetStore = create(
         const newSheet: BottomSheetState = existingSheet
           ? {
               ...existingSheet,
+              initialIndex,
               initialDetent,
               restoreDetent: undefined,
               status: 'opening',
@@ -147,7 +180,13 @@ export const useBottomSheetStore = create(
                 sheet.scaleBackground ?? existingSheet.scaleBackground,
               params: sheet.params ?? existingSheet.params,
             }
-          : { ...fields, initialDetent, status: 'opening', portalSession };
+          : {
+              ...fields,
+              initialIndex,
+              initialDetent,
+              status: 'opening',
+              portalSession,
+            };
 
         return {
           sheetsById: { ...updatedSheetsById, [sheet.id]: newSheet },

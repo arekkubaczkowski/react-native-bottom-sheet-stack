@@ -109,7 +109,8 @@ open(<MySheet />, {
 | `id` | `string` | random | Custom sheet ID |
 | `groupId` | `string` | context or `'default'` | Group ID for the sheet |
 | `mode` | `OpenMode` | Provider policy, then `'push'` | Explicit navigation mode |
-| `initialDetent` | `SheetDetent` | Provider policy, then adapter default | Opening hint matched against the target’s configured detents |
+| `initialIndex` | number or callback | Adapter default | Index in the target sheet. Mutually exclusive with `initialDetent`. |
+| `initialDetent` | detent value or callback | Provider policy, then adapter default | Match a value in the target sheet. |
 | `scaleBackground` | `boolean` | `false` | Enable background scaling |
 | `backdrop` | `boolean` | `true` | **Deprecated.** Configure the backdrop on the adapter (`backdrop={false}`, or a `BackdropConfig`) or on the provider instead — the adapter prop works in all three modes and can restyle, not just disable. See [Backdrop → Deprecations](/backdrop#deprecations). |
 | `params` | `Record<string, unknown>` | - | Params for the sheet, readable inside it via `useBottomSheetContext()`. Untyped here — the typed variant lives on `useBottomSheetControl` |
@@ -259,7 +260,8 @@ open({
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `mode` | `OpenMode` | Provider policy, then `'push'` | Explicit navigation mode |
-| `initialDetent` | `SheetDetent` | Provider policy, then adapter default | Opening hint matched against the target’s configured detents |
+| `initialIndex` | number or callback | Adapter default | Index in the target sheet. Mutually exclusive with `initialDetent`. |
+| `initialDetent` | detent value or callback | Provider policy, then adapter default | Match a value in the target sheet. |
 | `scaleBackground` | `boolean` | `false` | Enable background scaling |
 | `backdrop` | `boolean` | `true` | **Deprecated.** Configure the backdrop on the adapter (`backdrop={false}`, or a `BackdropConfig`) or on the provider instead — the adapter prop works in all three modes and can restyle, not just disable. See [Backdrop → Deprecations](/backdrop#deprecations). |
 | `params` | `BottomSheetPortalParams<T>` | - | Type-safe params |

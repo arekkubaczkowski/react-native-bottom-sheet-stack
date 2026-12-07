@@ -262,11 +262,12 @@ describe('lifecycle', () => {
   });
 
   it.each([
-    { start: 1, dragged: 2, detent: '100%', childIndex: 3 },
-    { start: 2, dragged: 1, detent: '50%', childIndex: 2 },
+    { start: 1, dragged: 2, detent: '100%', childIndex: 3, byIndex: false },
+    { start: 1, dragged: 2, detent: '100%', childIndex: 2, byIndex: true },
+    { start: 2, dragged: 1, detent: '50%', childIndex: 2, byIndex: false },
   ])(
     'inherits $detent and restores it after switch',
-    async ({ start, dragged, detent, childIndex }) => {
+    async ({ start, dragged, detent, childIndex, byIndex }) => {
       unsubscribe = initBottomSheetCoordinator('g1');
       (useEvent as jest.Mock).mockImplementation((handler) => handler);
       const parent = () =>
@@ -277,7 +278,7 @@ describe('lifecycle', () => {
       renderPersistent(
         {
           detents: [0, '25%', '50%', '100%'],
-          defaultExpandedIndex: 1,
+          defaultIndex: 1,
           settleDuration: 302,
         },
         childId
@@ -296,21 +297,32 @@ describe('lifecycle', () => {
       act(() => parent().onSettle(dragged));
       const { result } = renderHook(() => useBottomSheetControl(childId), {
         wrapper: ({ children }: PropsWithChildren) => (
-          <BottomSheetManagerProvider
-            id="g1"
-            resolveNestedOpen={({ parentDetent }) => ({
-              mode: 'switch',
-              initialDetent: parentDetent,
-            })}
-          >
+          <BottomSheetManagerProvider id="g1">
             <BottomSheetContext.Provider value={{ id: 'a' }}>
               {children}
             </BottomSheetContext.Provider>
           </BottomSheetManagerProvider>
         ),
       });
-      act(() => expect(result.current.open()).toBe(true));
-      expect(store().sheetsById[childId]?.initialDetent).toBe(detent);
+      act(() =>
+        expect(
+          result.current.open(
+            byIndex
+              ? {
+                  mode: 'switch',
+                  initialIndex: ({ parentIndex }) => parentIndex,
+                }
+              : {
+                  mode: 'switch',
+                  initialDetent: ({ parentDetent }) => parentDetent,
+                }
+          )
+        ).toBe(true)
+      );
+      const record = store().sheetsById[childId];
+      expect(byIndex ? record?.initialIndex : record?.initialDetent).toBe(
+        byIndex ? dragged : detent
+      );
       await flushFrames();
       expect(parent().index).toBe(0);
       expect(child().index).toBe(childIndex);
@@ -346,6 +358,22 @@ describe('lifecycle', () => {
       store().open({ ...portal('child'), initialDetent: '50%' });
       render(tree('child', makeAdapterRef(), { detents }, false));
       expect(native().index).toBe(expected);
+    }
+  );
+
+  it.each([0, -1, 1.5, 4])(
+    'falls back to defaultIndex for invalid initialIndex %s',
+    (initialIndex) => {
+      store().open(portal('child'), undefined, undefined, { initialIndex });
+      render(
+        tree(
+          'child',
+          makeAdapterRef(),
+          { detents: [0, 100, 200], defaultIndex: 1, defaultExpandedIndex: 2 },
+          false
+        )
+      );
+      expect(native().index).toBe(1);
     }
   );
 
