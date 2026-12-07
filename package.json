@@ -84,7 +84,7 @@
     "@react-native/eslint-config": "^0.78.0",
     "@react-native/jest-preset": "0.88.1",
     "@release-it/conventional-changelog": "^9.0.2",
-    "@swmansion/react-native-bottom-sheet": "1.0.0",
+    "@swmansion/react-native-bottom-sheet": "1.1.1",
     "@testing-library/react-native": "^13.2.0",
     "@types/jest": "^29.5.5",
     "@types/react": "^19.3.0",
@@ -114,7 +114,7 @@
   },
   "peerDependencies": {
     "@gorhom/bottom-sheet": ">=5.0.0",
-    "@swmansion/react-native-bottom-sheet": "^1.0.0",
+    "@swmansion/react-native-bottom-sheet": "^1.1.1",
     "react": "*",
     "react-native": "*",
     "react-native-actions-sheet": ">=0.9.0",

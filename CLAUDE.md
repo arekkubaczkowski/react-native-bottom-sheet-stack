@@ -17,7 +17,7 @@ modes, the backdrop and the iOS-style background scale.
 | `GorhomSheetAdapter` | `…/gorhom` | `@gorhom/bottom-sheet` |
 | `ReactNativeModalAdapter` | `…/react-native-modal` | `react-native-modal` |
 | `ActionsSheetAdapter` | `…/actions-sheet` | `react-native-actions-sheet` |
-| `SwmansionSheetAdapter` | `…/swmansion` | `@swmansion/react-native-bottom-sheet` ^1.0 (Fabric) |
+| `SwmansionSheetAdapter` | `…/swmansion` | `@swmansion/react-native-bottom-sheet` ^1.1.1 (Fabric) |
 
 ---
 

@@ -12,8 +12,10 @@ Wraps [`@swmansion/react-native-bottom-sheet`](https://github.com/software-mansi
 npm install @swmansion/react-native-bottom-sheet react-native-safe-area-context
 ```
 
-:::caution Requires `@swmansion/react-native-bottom-sheet` 1.x
-The adapter is built on API that 1.0 has and earlier versions do not: the
+:::caution Requires `@swmansion/react-native-bottom-sheet` 1.1.1 or later in 1.x
+Version 1.1.1 includes the [iOS fix for repeated Fabric commits while a sheet is settling](https://github.com/software-mansion/react-native-bottom-sheet/pull/130). Rebuild the native app after upgrading.
+
+The adapter uses the 1.x API including the
 `topInset` prop, the native `surfaceStyle` that rounds and clips the sheet,
 per-detent `insets` for the detached presentation, and `scrollCoordination`.
 Upgrading from 2.x of this library? See [Migrating from 2.x](#migrating-from-2x).
@@ -294,7 +296,7 @@ This adapter registers a hardware-back handler automatically (via `useBackHandle
 
 3.0 moves the adapter to `@swmansion/react-native-bottom-sheet` 1.x.
 
-- **Peers.** `@swmansion/react-native-bottom-sheet` `^1.0.0`, which needs React Native >= 0.82 and React >= 19.1.1. For `keyboardBehavior="inset"`, `react-native-keyboard-controller` >= 1.15.
+- **Peers.** `@swmansion/react-native-bottom-sheet` `^1.1.1`, which needs React Native >= 0.82 and React >= 19.1.1. For `keyboardBehavior="inset"`, `react-native-keyboard-controller` >= 1.15.
 - **Removed.** Upstream dropped these, and 3.0 drops them too:
 
   | 2.x | 3.x |
