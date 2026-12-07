@@ -74,6 +74,8 @@ export interface SwmansionSheetAdapterProps
    * `onSettle`. A closed sheet uses the new detent on its next open.
    */
   expandedIndex?: number;
+  /** Fallback opening index when neither expandedIndex nor a matching initialDetent is supplied. */
+  defaultExpandedIndex?: number;
   /**
    * Updated on the UI thread during motion and drags. The value is the native
    * distance from the bottom of the host to the top of the sheet.
@@ -170,6 +172,7 @@ export const SwmansionSheetAdapter = React.forwardRef<
       backdrop,
       detents: detentsProp,
       expandedIndex,
+      defaultExpandedIndex,
       onIndexChange,
       onSettle,
       style,
@@ -201,6 +204,7 @@ export const SwmansionSheetAdapter = React.forwardRef<
     const detents = getDetents(detentsProp, fullHeight);
     const motion = useSwmansionMotion(id, ref, detents, {
       expandedIndex,
+      defaultExpandedIndex,
       onIndexChange,
       onSettle,
       animatedPosition,

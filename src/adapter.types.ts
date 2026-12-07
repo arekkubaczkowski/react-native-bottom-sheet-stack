@@ -1,5 +1,6 @@
 import type { RefObject } from 'react';
 
+import type { SheetDetent } from './store/types';
 import type { BackdropConfig } from './backdrop.types';
 
 /**
@@ -13,6 +14,8 @@ import type { BackdropConfig } from './backdrop.types';
 export interface SheetAdapterRef {
   expand(): void;
   close(): void;
+  /** Nearest visible open detent, sampled only when opening another sheet. */
+  getVisibleDetent?(): SheetDetent | undefined;
 }
 
 /**

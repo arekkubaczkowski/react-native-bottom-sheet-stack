@@ -3,10 +3,12 @@ import { PortalProvider } from 'react-native-teleport';
 
 import { BottomSheetManagerContext } from './BottomSheetManager.context';
 import type { BackdropConfig } from './backdrop.types';
+import type { ResolveNestedOpen } from './store/types';
 import type { ScaleConfig } from './useScaleAnimation';
 
 interface ProviderProps extends PropsWithChildren {
   id: string;
+  resolveNestedOpen?: ResolveNestedOpen;
   scaleConfig?: ScaleConfig;
   /**
    * The group's default backdrop; `false` gives the whole group no backdrop.
@@ -22,9 +24,10 @@ export function BottomSheetManagerProvider({
   id,
   scaleConfig,
   backdrop,
+  resolveNestedOpen,
   children,
 }: ProviderProps) {
-  const value = { groupId: id, scaleConfig, backdrop };
+  const value = { groupId: id, scaleConfig, backdrop, resolveNestedOpen };
 
   return (
     <PortalProvider>

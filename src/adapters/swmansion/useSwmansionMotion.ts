@@ -21,7 +21,8 @@ import {
 } from '../../bottomSheetCoordinator';
 import { useAnimatedIndex } from '../../useAnimatedIndex';
 import { useBackHandler } from '../../useBackHandler';
-import { CLOSED_INDEX, isClosedDetent } from './detents';
+import { useBottomSheetStore, type SheetDetent } from '../../store';
+import { CLOSED_INDEX, isClosedDetent, toDetentConfig } from './detents';
 import type { SwmansionSheetAdapterProps } from './SwmansionSheetAdapter';
 
 const DEFAULT_SETTLE_MS = 450;
@@ -41,6 +42,7 @@ function resolveOpenIndex(
 
 type MotionProps = Pick<
   SwmansionSheetAdapterProps,
+  | 'defaultExpandedIndex'
   | 'expandedIndex'
   | 'onIndexChange'
   | 'onSettle'
@@ -54,6 +56,7 @@ export function useSwmansionMotion(
   detents: Detent[],
   {
     expandedIndex,
+    defaultExpandedIndex,
     onIndexChange,
     onSettle,
     animatedPosition,
@@ -62,7 +65,22 @@ export function useSwmansionMotion(
 ) {
   const animatedIndex = useAnimatedIndex();
   const lastIndex = Math.max(detents.length - 1, CLOSED_INDEX);
-  const openIndex = resolveOpenIndex(expandedIndex, lastIndex);
+  const initialDetent = useBottomSheetStore(
+    (s) => s.sheetsById[id]?.initialDetent
+  );
+  const indexForDetent = (value: SheetDetent | undefined) => {
+    if (value === undefined) return undefined;
+    const match = detents.findIndex(
+      (detent, i) => i > 0 && toDetentConfig(detent).value === value
+    );
+    return match > 0 ? match : undefined;
+  };
+  const openingIndex = (value: SheetDetent | undefined) =>
+    resolveOpenIndex(
+      expandedIndex ?? indexForDetent(value) ?? defaultExpandedIndex,
+      lastIndex
+    );
+  const openIndex = openingIndex(initialDetent);
   const { handleDismiss, handleOpened, handleClosed } =
     createSheetEventHandlers(id);
 
@@ -108,10 +126,10 @@ export function useSwmansionMotion(
     }
   }, [safeIndex, lastIndex]);
 
-  const announceOpen = () => {
+  const announceOpen = (target = openIndex) => {
     if (!openReportedRef.current) {
       openReportedRef.current = true;
-      onIndexChange?.(openIndex, CLOSED_INDEX);
+      onIndexChange?.(target, CLOSED_INDEX);
     }
   };
 
@@ -191,9 +209,23 @@ export function useSwmansionMotion(
   };
 
   useImperativeHandle(ref, () => ({
+    getVisibleDetent: () => {
+      // The UI-thread value follows a drag, even before JS receives its snap event.
+      const visibleIndex = animatedIndex.get() + 1;
+      const nearest =
+        visibleIndex > 0
+          ? Math.max(1, Math.round(visibleIndex))
+          : settledIndexRef.current;
+      const detent = nearest && detents[Math.min(nearest, lastIndex)];
+      return detent ? toDetentConfig(detent).value : undefined;
+    },
     expand: () => {
-      announceOpen();
-      drive(openIndex);
+      const sheet = useBottomSheetStore.getState().sheetsById[id];
+      const target =
+        indexForDetent(sheet?.restoreDetent) ??
+        openingIndex(sheet?.initialDetent);
+      announceOpen(target);
+      drive(target);
     },
     close: () => {
       openReportedRef.current = false;

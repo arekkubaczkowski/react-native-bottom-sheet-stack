@@ -52,6 +52,34 @@ open(<SheetB />, { mode: 'replace' });
 // Stack: [SheetB] (SheetA is removed)
 ```
 
+## Nested opens
+
+Use the provider’s optional `resolveNestedOpen` callback to choose a transition when one sheet opens another. For example, an editor with half-height and full-height detents can open at the height the user dragged the current sheet to. A fixed-height confirmation can simply stack on top.
+
+```tsx
+import type { ResolveNestedOpen } from 'react-native-bottom-sheet-stack';
+
+const resolveNestedOpen: ResolveNestedOpen = ({ target, parentDetent }) => {
+  if (target.id === 'confirmation') return { mode: 'push' };
+  if (target.id === 'editor') {
+    return { mode: 'switch', initialDetent: parentDetent };
+  }
+  return undefined;
+};
+
+<BottomSheetManagerProvider id="main" resolveNestedOpen={resolveNestedOpen}>
+  {children}
+</BottomSheetManagerProvider>
+```
+
+- `parentId` identifies the open sheet at the top of the destination group when `open()` runs. A callback created further down the stack can open a child from a nested menu.
+- `parentDetent` is optional. SWM reports a configured detent value such as `'50%'`, `'100%'`, a number in layout units, or `'content'`. During a drag it samples the nearest open detent. Adapters can omit position reporting.
+- `target` is the inline or portal open payload. Persistent sheets open as portals.
+- Both open hooks accept `mode` and `initialDetent`. Each explicit option wins independently. For example, `open({ mode: 'push' })` on a portal control can still inherit a detent. Providing both options skips the resolver.
+- An omitted mode defaults to `push`. Without a detent hint the target uses its own opening configuration. Root opens, stale or foreign sources, and a closing top skip resolution. The store rejects duplicate or busy opens before calling the resolver.
+
+The SWM child matches the value against its own detents. See [SWM opening position](/built-in-adapters/swmansion#opening-position) for prop precedence and switch restoration.
+
 ## Usage Example
 
 ```tsx

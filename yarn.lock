@@ -3520,9 +3520,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@swmansion/react-native-bottom-sheet@npm:1.0.0":
-  version: 1.0.0
-  resolution: "@swmansion/react-native-bottom-sheet@npm:1.0.0"
+"@swmansion/react-native-bottom-sheet@npm:1.1.1":
+  version: 1.1.1
+  resolution: "@swmansion/react-native-bottom-sheet@npm:1.1.1"
   peerDependencies:
     react: ">=19.1.1"
     react-dom: ">=19.1.1"
@@ -3533,7 +3533,7 @@ __metadata:
       optional: true
     react-native-web:
       optional: true
-  checksum: 847ce82cb1b4858797683089c06e70a8b24625c215725ba12549a64cdc8b3ad6c4fed6ef2562359f26380b1aefc463702b4c623b7a5fa753b17ee6cb203e41e8
+  checksum: 59ad0cba07cfc590baee221a20b8fd9cf5e68d41ccf159a0a9890bf258358ce1dc9d58662d47dc696665dfda452b081967f4647a25e1f67ab90185de70aa8bc6
   languageName: node
   linkType: hard
 
@@ -12049,7 +12049,7 @@ __metadata:
     "@expo/metro-runtime": ~58.0.17
     "@gorhom/bottom-sheet": ^5.2.14
     "@react-native-clipboard/clipboard": ^1.16.3
-    "@swmansion/react-native-bottom-sheet": 1.0.0
+    "@swmansion/react-native-bottom-sheet": 1.1.1
     babel-plugin-module-resolver: ^5.0.2
     expo: ^58.0.25
     expo-blur: ~58.0.6
@@ -12090,7 +12090,7 @@ __metadata:
     "@react-native/eslint-config": ^0.78.0
     "@react-native/jest-preset": 0.88.1
     "@release-it/conventional-changelog": ^9.0.2
-    "@swmansion/react-native-bottom-sheet": 1.0.0
+    "@swmansion/react-native-bottom-sheet": 1.1.1
     "@testing-library/react-native": ^13.2.0
     "@types/jest": ^29.5.5
     "@types/react": ^19.3.0
@@ -12119,7 +12119,7 @@ __metadata:
     zustand: ^5.0.3
   peerDependencies:
     "@gorhom/bottom-sheet": ">=5.0.0"
-    "@swmansion/react-native-bottom-sheet": ^1.0.0
+    "@swmansion/react-native-bottom-sheet": ^1.1.1
     react: "*"
     react-native: "*"
     react-native-actions-sheet: ">=0.9.0"

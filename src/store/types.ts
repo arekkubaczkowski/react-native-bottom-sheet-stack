@@ -15,6 +15,9 @@ export type OpenMode = 'push' | 'switch' | 'replace';
 export interface BottomSheetState {
   groupId: string;
   id: string;
+  initialDetent?: SheetDetent;
+  /** Captured before switch hides this sheet; cleared on a fresh open. */
+  restoreDetent?: SheetDetent;
   content?: ReactNode;
   status: BottomSheetStatus;
   scaleBackground?: boolean;
@@ -57,6 +60,7 @@ export type PublicBottomSheetState = Pick<
 
 /** Fields every open payload carries, regardless of how the sheet renders. */
 interface OpenPayloadBase {
+  initialDetent?: SheetDetent;
   id: string;
   groupId: string;
   scaleBackground?: boolean;
@@ -86,8 +90,17 @@ export type OpenPayload =
       kind: 'portal';
     });
 
+/** A configured snap point, expressed in the target adapter’s detent units. */
+export type SheetDetent = number | `${number}%` | 'content';
+
+export type ResolveNestedOpen = (args: {
+  parentId: string;
+  target: OpenPayload;
+  parentDetent?: SheetDetent;
+}) => { mode?: OpenMode; initialDetent?: SheetDetent } | undefined;
+
 /** What `mount()` accepts — a persistent sheet, pre-registered as hidden. */
-export type MountPayload = OpenPayloadBase;
+export type MountPayload = Omit<OpenPayloadBase, 'initialDetent'>;
 
 /** Why an `open()` call did not put the sheet on the stack. */
 export type OpenRejectionReason =
@@ -182,7 +195,11 @@ export interface BottomSheetStoreState {
 }
 
 export interface BottomSheetStoreActions {
-  open(sheet: OpenPayload, mode?: OpenMode): OpenResult;
+  open(
+    sheet: OpenPayload,
+    mode?: OpenMode,
+    nested?: { sourceId: string; resolve: ResolveNestedOpen }
+  ): OpenResult;
   markOpen(id: string): void;
   startClosing(id: string): void;
   finishClosing(id: string): void;

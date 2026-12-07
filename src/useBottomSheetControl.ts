@@ -8,7 +8,12 @@ import {
   useUpdateParams,
   type OpenMode,
 } from './store';
-import type { CascadeOptions, CloseAllResult, CloseResult } from './store';
+import type {
+  SheetDetent,
+  CascadeOptions,
+  CloseAllResult,
+  CloseResult,
+} from './store';
 import { useMaybeBottomSheetManagerContext } from './BottomSheetManager.context';
 import { closeAllAnimated, requestClose } from './bottomSheetCoordinator';
 import type {
@@ -20,6 +25,7 @@ import { getSheetRef, setSheetRef } from './refsMap';
 
 interface BaseOpenOptions<TParams> {
   mode?: OpenMode;
+  initialDetent?: SheetDetent;
   scaleBackground?: boolean;
   /**
    * @deprecated Configure the backdrop on the sheet's adapter instead:
@@ -78,7 +84,7 @@ export function useBottomSheetControl<T extends BottomSheetPortalId>(
 ): UseBottomSheetControlReturn<T> {
   const bottomSheetManagerContext = useMaybeBottomSheetManagerContext();
 
-  const storeOpen = useOpen();
+  const storeOpen = useOpen(bottomSheetManagerContext);
   const storeUpdateParams = useUpdateParams();
   const setBackdrop = useSetBackdrop();
 
@@ -90,6 +96,7 @@ export function useBottomSheetControl<T extends BottomSheetPortalId>(
         kind: 'portal',
         id,
         groupId,
+        initialDetent: options?.initialDetent,
         scaleBackground: options?.scaleBackground,
         params: options?.params as Record<string, unknown>,
       },

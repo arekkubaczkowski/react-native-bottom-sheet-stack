@@ -13,6 +13,7 @@ import {
   updateSheet,
   withGroupStack,
 } from './helpers';
+import { getSheetRef } from '../refsMap';
 import { ensureAnimatedIndex, resetAnimatedIndex } from '../animatedRegistry';
 import { backdropValuesEqual } from '../backdrop.equality';
 import { getNextPortalSession } from '../portalSessionRegistry';
@@ -69,7 +70,7 @@ export const useBottomSheetStore = create(
     sheetsById: {},
     stackOrderByGroup: {},
 
-    open: (sheet, mode = 'push'): OpenResult => {
+    open: (sheet, mode, nested): OpenResult => {
       const state = get();
       const existingSheet = state.sheetsById[sheet.id];
 
@@ -93,6 +94,24 @@ export const useBottomSheetStore = create(
         return { opened: false, id: sheet.id, reason: 'group-busy' };
       }
 
+      const stack = getGroupStack(state.stackOrderByGroup, sheet.groupId);
+      const parentId = getTopSheetId(stack);
+      const canResolve =
+        nested &&
+        parentId &&
+        state.sheetsById[parentId]?.status === 'open' &&
+        stack.includes(nested.sourceId) &&
+        state.sheetsById[nested.sourceId]?.status !== 'closing' &&
+        (mode === undefined || sheet.initialDetent === undefined);
+      const parentDetent =
+        parentId && (canResolve || mode === 'switch')
+          ? getSheetRef(parentId)?.current?.getVisibleDetent?.()
+          : undefined;
+      const resolved = canResolve
+        ? nested.resolve({ parentId, target: sheet, parentDetent })
+        : undefined;
+      const openMode = mode ?? resolved?.mode ?? 'push';
+      const initialDetent = sheet.initialDetent ?? resolved?.initialDetent;
       const fields = toStoreFields(sheet);
 
       // Past the guards an existing record is always a persistent sheet, and
@@ -114,18 +133,21 @@ export const useBottomSheetStore = create(
         const updatedSheetsById = applyModeToTopSheet(
           current.sheetsById,
           groupStack,
-          mode
+          openMode,
+          parentDetent
         );
 
         const newSheet: BottomSheetState = existingSheet
           ? {
               ...existingSheet,
+              initialDetent,
+              restoreDetent: undefined,
               status: 'opening',
               scaleBackground:
                 sheet.scaleBackground ?? existingSheet.scaleBackground,
               params: sheet.params ?? existingSheet.params,
             }
-          : { ...fields, status: 'opening', portalSession };
+          : { ...fields, initialDetent, status: 'opening', portalSession };
 
         return {
           sheetsById: { ...updatedSheetsById, [sheet.id]: newSheet },

@@ -3,6 +3,7 @@ import type {
   BottomSheetStatus,
   BottomSheetStoreState,
   OpenMode,
+  SheetDetent,
 } from './types';
 
 /**
@@ -47,7 +48,8 @@ export function updateSheet(
 export function applyModeToTopSheet(
   sheetsById: Record<string, BottomSheetState>,
   groupStack: string[],
-  mode: OpenMode
+  mode: OpenMode,
+  parentDetent?: SheetDetent
 ): Record<string, BottomSheetState> {
   const targetStatus = MODE_STATUS[mode];
   if (!targetStatus) return sheetsById;
@@ -55,7 +57,10 @@ export function applyModeToTopSheet(
   const topId = getTopSheetId(groupStack);
   if (!topId || !sheetsById[topId]) return sheetsById;
 
-  return updateSheet(sheetsById, topId, { status: targetStatus });
+  return updateSheet(sheetsById, topId, {
+    status: targetStatus,
+    restoreDetent: mode === 'switch' ? parentDetent : undefined,
+  });
 }
 
 export function removeFromStack(groupStack: string[], id: string): string[] {

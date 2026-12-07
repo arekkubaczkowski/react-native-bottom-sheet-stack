@@ -2,6 +2,10 @@
 
 A stack manager for bottom sheets and modals in React Native. Supports `push`, `switch`, and `replace` navigation modes, iOS-style scale animations, and React context preservation. Works with any bottom sheet or modal library via a pluggable adapter architecture.
 
+## Nested sheet opening position
+
+A manager can choose both the navigation mode and the child’s initial detent in one `resolveNestedOpen` callback. For example, return `{ mode: 'switch', initialDetent: parentDetent }` to open an editor at the parent’s visible snap point. SWM matches that value against the editor’s own detents and restores the parent’s position on return. [API and example](./docs/docs/navigation-modes.md#nested-opens)
+
 ## Documentation
 
 **[View Full Documentation](https://arekkubaczkowski.github.io/react-native-bottom-sheet-stack/)**

@@ -2,7 +2,12 @@ import React from 'react';
 
 import { applyDeprecatedBackdrop } from './deprecatedBackdropOption';
 import { useOpen, useClearGroup, useSetBackdrop, type OpenMode } from './store';
-import type { CascadeOptions, CloseAllResult, CloseResult } from './store';
+import type {
+  SheetDetent,
+  CascadeOptions,
+  CloseAllResult,
+  CloseResult,
+} from './store';
 import { useMaybeBottomSheetManagerContext } from './BottomSheetManager.context';
 import type { SheetAdapterRef } from './adapter.types';
 import { closeAllAnimated, requestClose } from './bottomSheetCoordinator';
@@ -11,7 +16,7 @@ import { cleanupSheetRef, getSheetRef, setSheetRef } from './refsMap';
 export const useBottomSheetManager = () => {
   const bottomSheetManagerContext = useMaybeBottomSheetManagerContext();
 
-  const storeOpen = useOpen();
+  const storeOpen = useOpen(bottomSheetManagerContext);
   const storeClearGroup = useClearGroup();
   const setBackdrop = useSetBackdrop();
 
@@ -28,6 +33,7 @@ export const useBottomSheetManager = () => {
       id?: string;
       groupId?: string;
       mode?: OpenMode;
+      initialDetent?: SheetDetent;
       scaleBackground?: boolean;
       /**
        * @deprecated Configure the backdrop on the sheet's adapter instead:
@@ -63,6 +69,7 @@ export const useBottomSheetManager = () => {
         id,
         groupId,
         content: contentWithRef,
+        initialDetent: options.initialDetent,
         scaleBackground: options.scaleBackground,
         params: options.params,
       },

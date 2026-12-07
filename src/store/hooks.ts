@@ -1,3 +1,7 @@
+import { useMaybeBottomSheetContext } from '../BottomSheet.context';
+import type { BottomSheetManagerContextValue } from '../BottomSheetManager.context';
+import { useStableCallback } from '../useStableCallback';
+import type { OpenMode, OpenPayload } from './types';
 import { shallow } from 'zustand/shallow';
 import { backdropOverrideOf } from '../backdrop.resolve';
 import { getGroupStack } from './helpers';
@@ -72,7 +76,18 @@ export const useIsTopmostAndOpen = (id: string) =>
 
 // Action hooks
 
-export const useOpen = () => useBottomSheetStore((state) => state.open);
+export function useOpen(manager: BottomSheetManagerContextValue | null) {
+  const sourceId = useMaybeBottomSheetContext()?.id;
+  return useStableCallback((target: OpenPayload, mode?: OpenMode) => {
+    const nested =
+      sourceId &&
+      manager?.groupId === target.groupId &&
+      manager.resolveNestedOpen
+        ? { sourceId, resolve: manager.resolveNestedOpen }
+        : undefined;
+    return useBottomSheetStore.getState().open(target, mode, nested);
+  });
+}
 
 export const useStartClosing = () =>
   useBottomSheetStore((state) => state.startClosing);

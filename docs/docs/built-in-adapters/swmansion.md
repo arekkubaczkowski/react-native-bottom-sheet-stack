@@ -12,8 +12,10 @@ Wraps [`@swmansion/react-native-bottom-sheet`](https://github.com/software-mansi
 npm install @swmansion/react-native-bottom-sheet react-native-safe-area-context
 ```
 
-:::caution Requires `@swmansion/react-native-bottom-sheet` 1.x
-The adapter is built on API that 1.0 has and earlier versions do not: the
+:::caution Requires `@swmansion/react-native-bottom-sheet` 1.1.1 or later in 1.x
+Version 1.1.1 includes the [iOS fix for repeated Fabric commits while a sheet is settling](https://github.com/software-mansion/react-native-bottom-sheet/pull/130). Rebuild the native app after upgrading.
+
+The adapter uses the 1.x API including the
 `topInset` prop, the native `surfaceStyle` that rounds and clips the sheet,
 per-detent `insets` for the detached presentation, and `scrollCoordination`.
 Upgrading from 2.x of this library? See [Migrating from 2.x](#migrating-from-2x).
@@ -46,7 +48,7 @@ Software Mansion's sheet is **fully controlled**: it exposes no imperative ref, 
 
 | Manager action / event | What the adapter does |
 | --- | --- |
-| `expand()` | Sets `index` to `expandedIndex` (defaults to the last detent). If the sheet already rests there, the native sheet stays silent, so the adapter reports **opened** itself |
+| `expand()` | Selects the opening or restored detent described below. If the sheet already rests there, the native sheet stays silent, so the adapter reports **opened** itself |
 | `close()` | Sets `index` back to the closed detent. If the sheet already rests there, the adapter reports **closed** itself |
 | `onSettle(i)` on an open detent | Reports **opened**. If the manager is already closing the sheet — the user caught it mid-close and flung it back up — the sheet goes back down instead |
 | `onSettle(i)` on the closed detent | Reports **closed** only while the manager is closing the sheet. If the manager never agreed to close it — an `onBeforeClose` interceptor declined or is still deciding — the sheet goes back up to its open detent |
@@ -59,6 +61,26 @@ Software Mansion's sheet is **fully controlled**: it exposes no imperative ref, 
 :::info Closed detent
 The detent at index `0` must be closed (`0` or `'0%'`) so the manager can close the sheet, and at least one open detent must follow it — this matches the library's default `detents` of `[0, 'content']`. A dev-mode warning fires once if it doesn't.
 :::
+
+## Opening position
+
+For a child that should normally open halfway and may inherit a nested opening position, declare its supported detents and use a fallback index.
+
+```tsx
+<SwmansionSheetAdapter detents={[0, '50%', '100%']} defaultExpandedIndex={1}>
+  {children}
+</SwmansionSheetAdapter>
+```
+
+On a fresh open, SWM uses the first applicable choice in this order:
+
+1. An explicit `expandedIndex` on the child.
+2. An `initialDetent` matching an open value in the child’s detent list. The open call’s value takes precedence over the provider’s hint. The adapter compares configured values, including the `value` of detent objects.
+3. `defaultExpandedIndex`, or the last detent if omitted.
+
+A wrapper that currently supplies `expandedIndex={1}` as a default can pass `defaultExpandedIndex={1}` to allow inheritance. The hint seeds each new open, including a persistent sheet’s next open. Gestures then move the sheet freely. A fixed-height sheet keeps its own detents.
+
+Before `switch` hides the parent, the stack samples its visible detent. Returning to the parent restores that value if it still exists. During a drag, the adapter samples the continuous native index and rounds to the nearest open detent. The adapter uses the existing UI-thread position signal on iOS and Android.
 
 ## Props
 
@@ -274,7 +296,7 @@ This adapter registers a hardware-back handler automatically (via `useBackHandle
 
 3.0 moves the adapter to `@swmansion/react-native-bottom-sheet` 1.x.
 
-- **Peers.** `@swmansion/react-native-bottom-sheet` `^1.0.0`, which needs React Native >= 0.82 and React >= 19.1.1. For `keyboardBehavior="inset"`, `react-native-keyboard-controller` >= 1.15.
+- **Peers.** `@swmansion/react-native-bottom-sheet` `^1.1.1`, which needs React Native >= 0.82 and React >= 19.1.1. For `keyboardBehavior="inset"`, `react-native-keyboard-controller` >= 1.15.
 - **Removed.** Upstream dropped these, and 3.0 drops them too:
 
   | 2.x | 3.x |
