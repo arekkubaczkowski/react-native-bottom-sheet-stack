@@ -64,7 +64,13 @@ export const SwmansionDetentsSheet = ({ ref }: SheetRef) => {
           </View>
           <SecondaryButton
             title="Preview at this height"
-            onPress={() => open(<DetentPreview />, { id: 'detent-preview' })}
+            onPress={() =>
+              open(<DetentPreview />, {
+                id: 'detent-preview',
+                mode: 'switch',
+                initialIndex: ({ parentIndex }) => parentIndex,
+              })
+            }
           />
           {Array.from({ length: 30 }, (_, row) => (
             <Text key={row} style={styles.listRow}>
@@ -84,7 +90,7 @@ function DetentPreview({ ref }: SheetRef) {
     <SwmansionSheetAdapter
       ref={ref}
       detents={[0, '50%', '100%']}
-      defaultExpandedIndex={1}
+      defaultIndex={1}
       handle
     >
       <View style={styles.body}>

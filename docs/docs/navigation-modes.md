@@ -52,6 +52,23 @@ open(<SheetB />, { mode: 'replace' });
 // Stack: [SheetB] (SheetA is removed)
 ```
 
+## Set the opening position per call
+
+```tsx
+// Same position in the detent list, even if the two sheets use different heights.
+open(<Editor />, { initialIndex: ({ parentIndex }) => parentIndex });
+
+// Same configured height, even if it is at a different index in the editor.
+editor.open({ initialDetent: ({ parentDetent }) => parentDetent ?? '50%' });
+
+// A fixed index in the editor. SWM's first open position is 1.
+editor.open({ initialIndex: 1 });
+```
+
+Both hooks accept one position option per open. The callback runs synchronously once after acceptance, before the stack changes. Its optional fields are `parentId`, `parentIndex`, and `parentDetent`. The current open top of the destination stack supplies the position even when the opener was created lower on that stack. Root opens and stale, closing or foreign sources have no parent context. Adapters may omit position reporting.
+
+An explicit position option owns the position for this call. Returning `undefined` uses the child's opening configuration, even if a provider supplies a position. The provider can still supply an omitted mode. On a fresh persistent open the callback runs again. Subsequent gestures and switch restoration are independent of this opening hint.
+
 ## Nested opens
 
 Use the provider’s optional `resolveNestedOpen` callback to choose a transition when one sheet opens another. For example, an editor with half-height and full-height detents can open at the height the user dragged the current sheet to. A fixed-height confirmation can simply stack on top.

@@ -4,6 +4,8 @@ A stack manager for bottom sheets and modals in React Native. Supports `push`, `
 
 ## Nested sheet opening position
 
+Choose the editor’s starting position at the call site with `open(<Editor />, { initialIndex: ({ parentIndex }) => parentIndex })`. Use `initialDetent` instead to match the parent’s configured height when the editor has a different detent list. [Per-open examples](./docs/docs/navigation-modes.md#set-the-opening-position-per-call)
+
 A manager can choose both the navigation mode and the child’s initial detent in one `resolveNestedOpen` callback. For example, return `{ mode: 'switch', initialDetent: parentDetent }` to open an editor at the parent’s visible snap point. SWM matches that value against the editor’s own detents and restores the parent’s position on return. [API and example](./docs/docs/navigation-modes.md#nested-opens)
 
 ## Documentation

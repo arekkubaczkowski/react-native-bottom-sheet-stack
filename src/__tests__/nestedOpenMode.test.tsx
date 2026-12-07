@@ -3,7 +3,7 @@ import { act, renderHook } from '@testing-library/react-native';
 import { BottomSheetContext } from '../BottomSheet.context';
 import { BottomSheetManagerProvider } from '../BottomSheetManager.provider';
 import type { OpenMode, ResolveNestedOpen } from '../index';
-import { setSheetRef } from '../refsMap';
+import { getSheetRef, setSheetRef } from '../refsMap';
 import { useBottomSheetManager } from '../useBottomSheetManager';
 import { useBottomSheetControl } from '../useBottomSheetControl';
 import { openAndSettle, setupSheetTest, statusOf, store } from './testUtils';
@@ -112,7 +112,10 @@ it.each([undefined, 'missing', 'inactive', 'foreign'])(
     openAndSettle('foreign', 'g2');
     store().mount({ id: 'inactive', groupId: 'g1' });
     const { result, resolver } = renderOpener(source);
-    act(() => expect(result.current.portal()).toBe(true));
+    const initialIndex = jest.fn(() => 2);
+    act(() => expect(result.current.portal({ initialIndex })).toBe(true));
+    expect(initialIndex).toHaveBeenCalledWith({});
+    expect(store().sheetsById[portalId]?.initialIndex).toBe(2);
     expect(resolver).not.toHaveBeenCalled();
     expect(statusOf('top')).toBe('open');
   }
@@ -183,4 +186,49 @@ it('allows a fixed-height target to push without a position', () => {
   act(() => expect(result.current.portal()).toBe(true));
   expect(statusOf('parent')).toBe('open');
   expect(store().sheetsById[portalId]?.initialDetent).toBeUndefined();
+});
+
+it('resolves inline position once from the current top, including an explicit undefined result', () => {
+  openAndSettle('origin');
+  const { result } = renderOpener('origin', () => ({
+    mode: 'switch',
+    initialDetent: '50%',
+  }));
+  act(() => openAndSettle('menu'));
+  const sample = jest.fn(() => ({ index: 2, detent: '100%' as const }));
+  setSheetRef('menu', {
+    current: {
+      expand: jest.fn(),
+      close: jest.fn(),
+      getVisiblePosition: sample,
+    },
+  });
+  const initialDetent = jest.fn(() => undefined);
+  const open = () =>
+    result.current.inline(<Sheet />, { id: 'editor', initialDetent });
+  act(() => expect(open()).toBe('editor'));
+  expect(initialDetent).toHaveBeenCalledWith({
+    parentId: 'menu',
+    parentIndex: 2,
+    parentDetent: '100%',
+  });
+  expect(store().sheetsById.editor?.initialDetent).toBeUndefined();
+  expect(statusOf('menu')).toBe('hidden');
+  act(() => expect(open()).toBeNull());
+  expect(initialDetent).toHaveBeenCalledTimes(1);
+  expect(sample).toHaveBeenCalledTimes(1);
+});
+
+it('reclaims the inline ref if a position callback throws before the store write', () => {
+  const { result } = renderOpener();
+  expect(() =>
+    result.current.inline(<Sheet />, {
+      id: 'editor',
+      initialIndex: () => {
+        throw new Error('position failed');
+      },
+    })
+  ).toThrow('position failed');
+  expect(getSheetRef('editor')).toBeUndefined();
+  expect(store().sheetsById.editor).toBeUndefined();
 });

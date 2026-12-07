@@ -74,6 +74,8 @@ export type { ScaleConfig, ScaleAnimationConfig } from './useScaleAnimation';
 export type {
   BottomSheetStatus,
   OpenMode,
+  InitialPositionOptions,
+  InitialPositionContext,
   SheetDetent,
   ResolveNestedOpen,
   OpenResult,

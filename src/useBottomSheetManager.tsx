@@ -3,7 +3,7 @@ import React from 'react';
 import { applyDeprecatedBackdrop } from './deprecatedBackdropOption';
 import { useOpen, useClearGroup, useSetBackdrop, type OpenMode } from './store';
 import type {
-  SheetDetent,
+  InitialPositionOptions,
   CascadeOptions,
   CloseAllResult,
   CloseResult,
@@ -29,11 +29,10 @@ export const useBottomSheetManager = () => {
    */
   const openBottomSheet = (
     content: React.ReactElement,
-    options: {
+    options: InitialPositionOptions & {
       id?: string;
       groupId?: string;
       mode?: OpenMode;
-      initialDetent?: SheetDetent;
       scaleBackground?: boolean;
       /**
        * @deprecated Configure the backdrop on the sheet's adapter instead:
@@ -63,25 +62,26 @@ export const useBottomSheetManager = () => {
     // write schedules.
     setSheetRef(id, ref);
 
-    const result = storeOpen(
-      {
-        kind: 'inline',
-        id,
-        groupId,
-        content: contentWithRef,
-        initialDetent: options.initialDetent,
-        scaleBackground: options.scaleBackground,
-        params: options.params,
-      },
-      options.mode
-    );
-
-    // Reclaim only what this call registered (random inline ids would leak one
-    // entry per rejection); a pre-existing ref belongs to a live sheet.
-    if (!result.opened) {
-      if (!existing) {
-        cleanupSheetRef(id);
-      }
+    let opened: boolean;
+    try {
+      opened = storeOpen(
+        {
+          kind: 'inline',
+          id,
+          groupId,
+          content: contentWithRef,
+          scaleBackground: options.scaleBackground,
+          params: options.params,
+        },
+        options.mode,
+        options
+      ).opened;
+    } catch (error) {
+      if (!existing) cleanupSheetRef(id);
+      throw error;
+    }
+    if (!opened) {
+      if (!existing) cleanupSheetRef(id);
       return null;
     }
 

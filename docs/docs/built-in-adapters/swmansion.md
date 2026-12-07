@@ -67,7 +67,7 @@ The detent at index `0` must be closed (`0` or `'0%'`) so the manager can close 
 For a child that should normally open halfway and may inherit a nested opening position, declare its supported detents and use a fallback index.
 
 ```tsx
-<SwmansionSheetAdapter detents={[0, '50%', '100%']} defaultExpandedIndex={1}>
+<SwmansionSheetAdapter detents={[0, '50%', '100%']} defaultIndex={1}>
   {children}
 </SwmansionSheetAdapter>
 ```
@@ -75,10 +75,10 @@ For a child that should normally open halfway and may inherit a nested opening p
 On a fresh open, SWM uses the first applicable choice in this order:
 
 1. An explicit `expandedIndex` on the child.
-2. An `initialDetent` matching an open value in the child’s detent list. The open call’s value takes precedence over the provider’s hint. The adapter compares configured values, including the `value` of detent objects.
-3. `defaultExpandedIndex`, or the last detent if omitted.
+2. An integer `initialIndex` from 1 through the last index, or an `initialDetent` matching an open value in the child’s detent list. The open call’s value takes precedence over the provider’s hint. The adapter compares configured values, including the `value` of detent objects.
+3. `defaultIndex`, followed by its deprecated alias `defaultExpandedIndex`, then the last detent. Missing or unsupported opening positions use this fallback.
 
-A wrapper that currently supplies `expandedIndex={1}` as a default can pass `defaultExpandedIndex={1}` to allow inheritance. The hint seeds each new open, including a persistent sheet’s next open. Gestures then move the sheet freely. A fixed-height sheet keeps its own detents.
+A wrapper that currently supplies `expandedIndex={1}` as a default can pass `defaultIndex={1}` to allow inheritance. The hint seeds each new open, including a persistent sheet’s next open. Gestures then move the sheet freely. A fixed-height sheet keeps its own detents.
 
 Before `switch` hides the parent, the stack samples its visible detent. Returning to the parent restores that value if it still exists. During a drag, the adapter samples the continuous native index and rounds to the nearest open detent. The adapter uses the existing UI-thread position signal on iOS and Android.
 
@@ -130,6 +130,8 @@ A bare `<SwmansionSheetAdapter>` is not quite the raw native sheet, though. It p
 
 | Prop | Type | Default | What it does |
 | --- | --- | --- | --- |
+| `defaultIndex` | `number` | Last open detent | Fallback index for each fresh open. Use this for a component default that individual open calls can override. |
+| `defaultExpandedIndex` | `number` | — | Deprecated alias for `defaultIndex`. |
 | `expandedIndex` | `number` | _last detent_ | Index into `detents` the sheet expands to when opened. Replaces the native `index`, which the adapter owns. An integer above `detents.length - 1` is clamped to the last detent silently, since `detents` may shrink under it; one below `1` is clamped to `1` and a non-integer falls back to the last detent, both with a dev warning. Changing it moves an open sheet to the new detent. |
 | `handle` | `boolean \| { color?, width?, height? } \| ReactElement` | `false` | Renders a grab handle and insets the content to clear it. Pass `true` for the default pill (translucent white, made for a dark surface), an object to restyle it, or a React element for full control. An element renders above the content, so a button inside it takes touches. The pill is hidden while dismissal is blocked (see [Close interception](/close-interception)) — a non-draggable sheet showing a grab handle would mislead. An element always renders, so a close button in it stays reachable. |
 | `fullHeight` | `boolean` | `false` | Expands the sheet to the full height available to it. Upstream has percentage detents now, but this stays a shorthand for "as tall as the sheet can be": it passes a detent taller than any screen, which native caps to the space it has. Stays below the status bar unless `topInset={0}`; with `detached`, the space the insets leave. Ignored when explicit `detents` are passed. |
