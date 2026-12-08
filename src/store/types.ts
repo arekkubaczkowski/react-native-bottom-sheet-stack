@@ -106,8 +106,8 @@ export interface InitialPositionContext {
 type OpeningValue<T> = T | ((context: InitialPositionContext) => T | undefined);
 
 type OpeningPosition<I, D> =
-  | { initialIndex?: I; initialDetent?: never }
-  | { initialDetent?: D; initialIndex?: never };
+  | { initialIndex?: I | undefined; initialDetent?: never }
+  | { initialDetent?: D | undefined; initialIndex?: never };
 
 export type InitialPositionOptions = OpeningPosition<
   OpeningValue<number>,

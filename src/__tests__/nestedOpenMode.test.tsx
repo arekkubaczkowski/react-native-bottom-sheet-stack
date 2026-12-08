@@ -240,7 +240,7 @@ it('keeps the explicit mode and lets the provider inherit an index from the curr
     current: {
       expand: jest.fn(),
       close: jest.fn(),
-      getVisiblePosition: () => ({ index: 3 }),
+      getVisibleIndex: () => 3,
     },
   });
   const { result } = renderOpener('origin', ({ parentIndex }) => ({

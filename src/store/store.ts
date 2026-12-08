@@ -116,12 +116,11 @@ export const useBottomSheetStore = create(
       const adapter =
         parentId && sample ? getSheetRef(parentId)?.current : undefined;
       const visible = adapter?.getVisiblePosition?.();
+      const parentIndex = visible?.index ?? adapter?.getVisibleIndex?.();
       const parentDetent = adapter?.getVisiblePosition
         ? visible?.detent
         : adapter?.getVisibleDetent?.();
-      const context = hasParent
-        ? { parentId, parentIndex: visible?.index, parentDetent }
-        : {};
+      const context = hasParent ? { parentId, parentIndex, parentDetent } : {};
       const requestedIndex =
         typeof indexOption === 'function' ? indexOption(context) : indexOption;
       const requestedDetent =
@@ -133,7 +132,7 @@ export const useBottomSheetStore = create(
           ? policy({
               parentId,
               parentDetent,
-              parentIndex: visible?.index,
+              parentIndex,
               target: {
                 ...sheet,
                 initialIndex: requestedIndex,
@@ -171,7 +170,7 @@ export const useBottomSheetStore = create(
           groupStack,
           openMode,
           parentDetent,
-          visible?.index
+          parentIndex
         );
 
         const newSheet: BottomSheetState = existingSheet

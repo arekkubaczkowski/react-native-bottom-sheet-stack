@@ -92,11 +92,8 @@ export function GorhomPositionReader({
       : (snapPoints?.get() ?? []);
     return { ...layout, points };
   });
-  useAnimatedReaction(
-    () => readLayout() !== undefined,
-    (isReady, previous) => {
-      if (isReady && !previous) scheduleOnRN(onReady);
-    }
-  );
+  useAnimatedReaction(readLayout, (layout, previous) => {
+    if (layout && !previous) scheduleOnRN(onReady);
+  });
   return null;
 }

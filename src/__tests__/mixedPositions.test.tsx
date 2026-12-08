@@ -39,7 +39,8 @@ const mockLayout = {
 };
 let mockInternal: object = mockLayout;
 jest.mock('react-native-worklets', () => ({
-  scheduleOnRN: (fn: () => void) => fn(),
+  scheduleOnRN: (fn: (...args: unknown[]) => void, ...args: unknown[]) =>
+    fn(...args),
 }));
 jest.mock('@gorhom/bottom-sheet', () => ({
   __esModule: true,
@@ -196,10 +197,8 @@ it('restores by index when the legacy Gorhom layout can only identify a slot', (
   openAndSettle('parent');
   const parent = mount('parent', 'gorhom');
   ensureAnimatedIndex('parent').set(1);
-  expect(parent.current!.getVisiblePosition!()).toEqual({
-    index: 2,
-    detent: undefined,
-  });
+  expect(parent.current!.getVisiblePosition!()).toBeUndefined();
+  expect(parent.current!.getVisibleIndex!()).toBe(2);
   act(() => {
     store().open(portal('child'), 'switch');
     store().markOpen('child');
@@ -230,7 +229,7 @@ it.each([true, false])(
 
     const readyReaction = jest
       .mocked(useAnimatedReaction)
-      .mock.calls.find(([prepare]) => prepare() === false)!;
+      .mock.calls.find(([prepare]) => prepare() === undefined)!;
     if (cancel) {
       act(() => {
         store().startClosing('child');
@@ -238,7 +237,7 @@ it.each([true, false])(
       });
     }
     mockLayout.animatedLayoutState.value.handleHeight = 24;
-    act(() => readyReaction[1](readyReaction[0](), false));
+    act(() => readyReaction[1](readyReaction[0](), undefined));
     if (cancel) {
       expect(mockSnap).not.toHaveBeenCalled();
       expect(store().sheetsById.child).toBeUndefined();
@@ -384,3 +383,26 @@ it.each(['gorhom', 'actions'] as const)(
     expect(mockSwm.index).toBe(2);
   }
 );
+
+it('settles a restore which interrupts a hide above the first Gorhom snap point', () => {
+  openAndSettle('parent');
+  const parent = mount('parent', 'gorhom');
+  ensureAnimatedIndex('parent').set(2);
+  act(() => {
+    store().open(portal('child'), 'switch');
+    parent.current!.close();
+    ensureAnimatedIndex('parent').set(1.7);
+    store().startClosing('child');
+    parent.current!.expand();
+  });
+  const reaction = jest
+    .mocked(useAnimatedReaction)
+    .mock.calls.find(([prepare]) => prepare() === 1.7)!;
+  expect(store().sheetsById.parent?.status).toBe('opening');
+  expect(mockSnap).toHaveBeenLastCalledWith(2);
+  act(() => {
+    ensureAnimatedIndex('parent').set(2);
+    reaction[1](reaction[0](), 1.7);
+  });
+  expect(store().sheetsById.parent?.status).toBe('open');
+});
