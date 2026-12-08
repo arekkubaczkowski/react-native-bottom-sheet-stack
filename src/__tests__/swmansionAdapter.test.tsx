@@ -350,6 +350,43 @@ describe('lifecycle', () => {
   );
 
   it.each([
+    { newDetents: [0, 200, 400, 800], expected: 3 },
+    { newDetents: [0, 200, 400], expected: 1 },
+  ])(
+    'restores by saved slot then by default when the saved value disappears: $expected',
+    ({ newDetents, expected }) => {
+      store().open({ ...portal('parent'), initialIndex: 2 });
+      const ref = makeAdapterRef();
+      setSheetRef('parent', ref);
+      const view = render(
+        tree(
+          'parent',
+          ref,
+          { detents: [0, 250, 500, 1000], defaultIndex: 1 },
+          false
+        )
+      );
+      act(() => {
+        native().onSettle(2);
+        native().onIndexChange(3);
+        ensureAnimatedIndex('parent').set(2);
+        native().onSettle(3);
+        store().open(portal('child'), 'switch');
+        ref.current!.close();
+      });
+      view.rerender(
+        tree('parent', ref, { detents: newDetents, defaultIndex: 1 }, false)
+      );
+      act(() => {
+        store().markOpen('child');
+        store().startClosing('child');
+        ref.current!.expand();
+      });
+      expect(native().index).toBe(expected);
+    }
+  );
+
+  it.each([
     { detents: [0, 320], expected: 1 },
     { detents: [0, 320, 640], expected: 2 },
   ])(

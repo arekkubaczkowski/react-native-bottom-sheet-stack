@@ -19,7 +19,11 @@ import {
 } from './GorhomPositions';
 import { openPositionIndex } from '../openPosition';
 import { useStableCallback } from '../../useStableCallback';
-import { useBottomSheetStore, useSheetPreventDismiss } from '../../store';
+import {
+  type BottomSheetState,
+  useBottomSheetStore,
+  useSheetPreventDismiss,
+} from '../../store';
 import { createSheetEventHandlers } from '../../bottomSheetCoordinator';
 import { useBottomSheetDefaultIndex } from '../../BottomSheetDefaultIndex.context';
 import { useAdapterBackdrop } from '../../useAdapterBackdrop';
@@ -45,6 +49,15 @@ export interface GorhomSheetAdapterProps
     AdapterBackdropProps {}
 
 const nullBackdrop = () => null;
+
+function hasPositionHint(sheet: BottomSheetState | undefined) {
+  return (
+    sheet?.initialIndex !== undefined ||
+    sheet?.initialDetent !== undefined ||
+    sheet?.restoreIndex !== undefined ||
+    sheet?.restoreDetent !== undefined
+  );
+}
 
 export const GorhomSheetAdapter = React.forwardRef<
   SheetAdapterRef,
@@ -105,10 +118,7 @@ export const GorhomSheetAdapter = React.forwardRef<
     // produced the effective list. Driving the default first causes a visible jump.
     const [mountIndex] = useState(() => {
       const sheet = useBottomSheetStore.getState().sheetsById[id];
-      return sheet?.initialIndex !== undefined ||
-        sheet?.initialDetent !== undefined
-        ? -1
-        : defaultIndex;
+      return hasPositionHint(sheet) ? -1 : defaultIndex;
     });
     const presentation = useRef<
       'closed' | 'closing' | 'waitingForLayout' | 'visible'
@@ -117,12 +127,8 @@ export const GorhomSheetAdapter = React.forwardRef<
       const sheet = useBottomSheetStore.getState().sheetsById[id];
       if (!sheet || (sheet.status !== 'opening' && sheet.status !== 'open'))
         return;
-      const hinted =
-        sheet.initialIndex !== undefined ||
-        sheet.initialDetent !== undefined ||
-        sheet.restoreIndex !== undefined ||
-        sheet.restoreDetent !== undefined;
-      const needsLayout = hinted || presentation.current !== 'visible';
+      const needsLayout =
+        hasPositionHint(sheet) || presentation.current !== 'visible';
       const measured = needsLayout ? positions.current?.() : undefined;
       if (needsLayout && !measured) {
         presentation.current = 'waitingForLayout';
