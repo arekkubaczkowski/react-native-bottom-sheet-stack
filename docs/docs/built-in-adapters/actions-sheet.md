@@ -27,6 +27,19 @@ function MyActionsSheet() {
 }
 ```
 
+## Opening position
+
+Actions Sheet defines its native `snapPoints` prop in percentages of the sheet’s content. For example, `snapPoints={[50, 100]}` configures half the content height and the full content height.
+
+In the manager’s `open()` API, a percentage always includes `%`. A number always means a height in layout units.
+
+```tsx
+open(<Editor />, { initialDetent: '100%' }); // Full content height in Actions Sheet
+open(<Editor />, { initialIndex: 2 });       // Second configured position
+```
+
+With the list above, both calls open at the same position. Passing `initialDetent: 100` requests 100 layout units. Actions Sheet only has percentage points, so it uses its own opening configuration. To inherit a parent’s position after a drag, pass `initialIndex: ({ parentIndex }) => parentIndex`.
+
 ## Props
 
 `ActionsSheetAdapterProps` is `Omit<ActionSheetProps, …>` — most of

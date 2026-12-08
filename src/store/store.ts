@@ -116,13 +116,12 @@ export const useBottomSheetStore = create(
       const adapter =
         parentId && sample ? getSheetRef(parentId)?.current : undefined;
       const visible = adapter?.getVisiblePosition?.();
+      const parentIndex = visible?.index ?? adapter?.getVisibleIndex?.();
       const parentDetent = adapter?.getVisiblePosition
         ? visible?.detent
         : adapter?.getVisibleDetent?.();
-      const context = hasParent
-        ? { parentId, parentIndex: visible?.index, parentDetent }
-        : {};
-      const initialIndex =
+      const context = hasParent ? { parentId, parentIndex, parentDetent } : {};
+      const requestedIndex =
         typeof indexOption === 'function' ? indexOption(context) : indexOption;
       const requestedDetent =
         typeof detentOption === 'function'
@@ -133,14 +132,18 @@ export const useBottomSheetStore = create(
           ? policy({
               parentId,
               parentDetent,
+              parentIndex,
               target: {
                 ...sheet,
-                initialIndex,
+                initialIndex: requestedIndex,
                 initialDetent: requestedDetent,
               },
             })
           : undefined;
       const openMode = mode ?? resolved?.mode ?? 'push';
+      const initialIndex = explicitPosition
+        ? requestedIndex
+        : resolved?.initialIndex;
       const initialDetent = explicitPosition
         ? requestedDetent
         : resolved?.initialDetent;
@@ -166,7 +169,8 @@ export const useBottomSheetStore = create(
           current.sheetsById,
           groupStack,
           openMode,
-          parentDetent
+          parentDetent,
+          parentIndex
         );
 
         const newSheet: BottomSheetState = existingSheet
@@ -175,6 +179,7 @@ export const useBottomSheetStore = create(
               initialIndex,
               initialDetent,
               restoreDetent: undefined,
+              restoreIndex: undefined,
               status: 'opening',
               scaleBackground:
                 sheet.scaleBackground ?? existingSheet.scaleBackground,

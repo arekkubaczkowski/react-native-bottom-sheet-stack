@@ -3,7 +3,7 @@ import BottomSheetOriginal, {
   type BottomSheetProps,
 } from '@gorhom/bottom-sheet';
 import type { BottomSheetMethods } from '@gorhom/bottom-sheet/lib/typescript/types';
-import React, { useImperativeHandle, useRef } from 'react';
+import React, { useImperativeHandle, useRef, useState } from 'react';
 import { useAnimatedReaction } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
@@ -11,7 +11,19 @@ import type {
   AdapterBackdropProps,
   SheetAdapterRef,
 } from '../../adapter.types';
-import { useSheetPreventDismiss } from '../../store';
+import {
+  GorhomPositionReader,
+  detentAt,
+  indexOfDetent,
+  type GorhomPositions,
+} from './GorhomPositions';
+import { openPositionIndex } from '../openPosition';
+import { useStableCallback } from '../../useStableCallback';
+import {
+  type BottomSheetState,
+  useBottomSheetStore,
+  useSheetPreventDismiss,
+} from '../../store';
 import { createSheetEventHandlers } from '../../bottomSheetCoordinator';
 import { useBottomSheetDefaultIndex } from '../../BottomSheetDefaultIndex.context';
 import { useAdapterBackdrop } from '../../useAdapterBackdrop';
@@ -37,6 +49,15 @@ export interface GorhomSheetAdapterProps
     AdapterBackdropProps {}
 
 const nullBackdrop = () => null;
+
+function hasPositionHint(sheet: BottomSheetState | undefined) {
+  return (
+    sheet?.initialIndex !== undefined ||
+    sheet?.initialDetent !== undefined ||
+    sheet?.restoreIndex !== undefined ||
+    sheet?.restoreDetent !== undefined
+  );
+}
 
 export const GorhomSheetAdapter = React.forwardRef<
   SheetAdapterRef,
@@ -92,14 +113,99 @@ export const GorhomSheetAdapter = React.forwardRef<
     const { handleDismiss, handleOpened, handleClosed } =
       createSheetEventHandlers(id);
 
-    useImperativeHandle(
-      ref,
-      () => ({
-        expand: () => gorhomRef.current?.expand(),
-        close: () => gorhomRef.current?.close(),
-      }),
-      []
-    );
+    const positions = useRef<(() => GorhomPositions | undefined) | null>(null);
+    // Keep an explicitly positioned first mount closed until dynamic sizing has
+    // produced the effective list. Driving the default first causes a visible jump.
+    const [mountIndex] = useState(() => {
+      const sheet = useBottomSheetStore.getState().sheetsById[id];
+      return hasPositionHint(sheet) ? -1 : defaultIndex;
+    });
+    const presentation = useRef<
+      'closed' | 'closing' | 'waitingForLayout' | 'visible'
+    >(mountIndex === -1 ? 'closed' : 'visible');
+    const restoreTarget = useRef<number | undefined>(undefined);
+    const expand = useStableCallback(() => {
+      const sheet = useBottomSheetStore.getState().sheetsById[id];
+      if (!sheet || (sheet.status !== 'opening' && sheet.status !== 'open'))
+        return;
+      const needsLayout =
+        hasPositionHint(sheet) || presentation.current !== 'visible';
+      const measured = needsLayout ? positions.current?.() : undefined;
+      if (needsLayout && !measured) {
+        presentation.current = 'waitingForLayout';
+        return;
+      }
+      const alreadyVisible = presentation.current === 'visible';
+      presentation.current = 'visible';
+      const target =
+        measured &&
+        openPositionIndex(sheet, measured.offsets.length, (value) =>
+          indexOfDetent(measured, value)
+        );
+      // Gorhom can finish an interrupted hide at the original slot without
+      // emitting onChange. Observe that specific destination until it is reached.
+      const restoring =
+        sheet.restoreIndex !== undefined || sheet.restoreDetent !== undefined;
+      restoreTarget.current =
+        restoring && measured
+          ? (target ?? measured.offsets.length - 1)
+          : undefined;
+      if (target === undefined) gorhomRef.current?.expand();
+      else {
+        gorhomRef.current?.snapToIndex(target);
+        // A switch and back in the same frame can skip the hide. Gorhom
+        // does not emit onChange when asked to snap to its current index.
+        if (
+          alreadyVisible &&
+          sheet.restoreIndex !== undefined &&
+          contextAnimatedIndex.get() === target
+        ) {
+          handleOpened();
+        }
+      }
+    });
+    const onReady = useStableCallback(() => {
+      if (presentation.current === 'waitingForLayout') expand();
+    });
+    const readVisible = () => {
+      const measured = positions.current?.();
+      const visible = contextAnimatedIndex.get();
+      if (!measured || !Number.isFinite(visible) || visible <= -1)
+        return undefined;
+      const index = Math.min(
+        measured.offsets.length - 1,
+        Math.max(0, Math.round(visible))
+      );
+      return { index: index + 1, detent: detentAt(measured, index) };
+    };
+    const finishRestore = useStableCallback((index: number) => {
+      if (index !== restoreTarget.current) return;
+      restoreTarget.current = undefined;
+      handleOpened();
+    });
+    useImperativeHandle(ref, () => ({
+      expand,
+      close: () => {
+        restoreTarget.current = undefined;
+        if (
+          presentation.current === 'closed' ||
+          presentation.current === 'waitingForLayout'
+        ) {
+          presentation.current = 'closed';
+          handleClosed();
+        } else {
+          presentation.current = 'closing';
+          gorhomRef.current?.close();
+        }
+      },
+      getVisibleIndex: () => readVisible()?.index,
+      getVisiblePosition: () => {
+        const visible = readVisible();
+        return visible?.detent === undefined
+          ? undefined
+          : { index: visible.index, detent: visible.detent };
+      },
+    }));
 
     useAnimatedReaction(
       () => contextAnimatedIndex.value,
@@ -109,6 +215,9 @@ export const GorhomSheetAdapter = React.forwardRef<
         // (e.g. switch then immediate dismiss), leaving the sheet stuck mid-open.
         // The animated index is the reliable signal: report opened when it
         // crosses into an open snap point (idempotent via the status guard).
+        if (value >= 0 && Number.isInteger(value) && value !== prev) {
+          scheduleOnRN(finishRestore, value);
+        }
         if (typeof prev === 'number' && prev < 0 && value >= 0) {
           scheduleOnRN(handleOpened);
         }
@@ -143,6 +252,10 @@ export const GorhomSheetAdapter = React.forwardRef<
 
     const wrappedOnClose = () => {
       onClose?.();
+      const status = useBottomSheetStore.getState().sheetsById[id]?.status;
+      // A late close from the switch must not remove a restoring parent.
+      if (status === 'opening') return;
+      presentation.current = 'closed';
       handleClosed();
     };
 
@@ -157,7 +270,7 @@ export const GorhomSheetAdapter = React.forwardRef<
         animationConfigs={config}
         ref={gorhomRef}
         {...props}
-        index={defaultIndex}
+        index={mountIndex}
         animatedIndex={contextAnimatedIndex}
         onChange={wrappedOnChange}
         onClose={wrappedOnClose}
@@ -165,6 +278,12 @@ export const GorhomSheetAdapter = React.forwardRef<
         backdropComponent={backdropComponent}
         enablePanDownToClose={preventDismiss ? false : enablePanDownToClose}
       >
+        <GorhomPositionReader
+          noHandle={props.handleComponent === null}
+          readerRef={positions}
+          snapPoints={props.snapPoints}
+          onReady={onReady}
+        />
         {children}
       </BottomSheetOriginal>
     );

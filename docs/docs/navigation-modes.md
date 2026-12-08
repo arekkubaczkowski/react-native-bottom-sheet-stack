@@ -58,16 +58,27 @@ open(<SheetB />, { mode: 'replace' });
 // Same position in the detent list, even if the two sheets use different heights.
 open(<Editor />, { initialIndex: ({ parentIndex }) => parentIndex });
 
-// Same configured height, even if it is at a different index in the editor.
+// Same configured value, even if it is at a different index in the editor.
 editor.open({ initialDetent: ({ parentDetent }) => parentDetent ?? '50%' });
 
-// A fixed index in the editor. SWM's first open position is 1.
+// A fixed index in the editor. The first open position is 1.
 editor.open({ initialIndex: 1 });
 ```
 
 Both hooks accept one position option per open. The callback runs synchronously once after acceptance, before the stack changes. Its optional fields are `parentId`, `parentIndex`, and `parentDetent`. The current open top of the destination stack supplies the position even when the opener was created lower on that stack. Root opens and stale, closing or foreign sources have no parent context. Adapters may omit position reporting.
 
 An explicit position option owns the position for this call. Returning `undefined` uses the child's opening configuration, even if a provider supplies a position. The provider can still supply an omitted mode. On a fresh persistent open the callback runs again. Subsequent gestures and switch restoration are independent of this opening hint.
+
+Manager indices start at **1** and count only open positions. Each adapter keeps its own configuration props.
+
+| Adapter | Open positions | What a detent value means |
+| --- | --- | --- |
+| Software Mansion | Open entries in `detents`, after the closed entry at index 0 | A configured percentage, height in layout units or `'content'` |
+| Gorhom | Effective snap points, including the sorted point inserted by dynamic sizing | A configured percentage or height in layout units. Gorhom 5.2+ also identifies its content-sized point as `'content'` when it has no matching configured value. |
+| Actions Sheet | Native snap indices 0, 1, … map to manager indices 1, 2, … | `snapPoints={[50, 100]}` exposes `'50%'` and `'100%'` of the sheet’s **content**. The native library appends 100 when omitted. |
+| Modal adapters | A single presentation, with no snap points | These adapters ignore position hints. |
+
+Percentages use each adapter’s own reference height. Use an index to copy a slot, or a detent to copy a configured value. A missing value or out-of-range index falls back to the target’s opening configuration. When a switch returns, the parent first tries its saved value, then its saved index if that slot still exists.
 
 In the example app, open **Software Mansion Sheet → Detents**. The parent has two open positions (50% and 100%). The preview adds a 25% position at the start:
 
@@ -76,7 +87,7 @@ In the example app, open **Software Mansion Sheet → Detents**. The parent has 
 | 1 (50%) | 1 (25%) | 2 (50%) |
 | 2 (100%) | 2 (50%) | 3 (100%) |
 
-Drag the preview to a different position and tap **Back to detents** to return to the parent at its previous position.
+Drag the preview to a different position and tap **Back to detents** to return to the parent at its previous position. Choose **Switch to Gorhom at this index** to repeat the transition across adapters. The Gorhom preview can switch to Actions Sheet using the configured value.
 
 ## Nested opens
 
@@ -99,10 +110,10 @@ const resolveNestedOpen: ResolveNestedOpen = ({ target, parentDetent }) => {
 ```
 
 - `parentId` identifies the open sheet at the top of the destination group when `open()` runs. A callback created further down the stack can open a child from a nested menu.
-- `parentDetent` is optional. SWM reports a configured detent value such as `'50%'`, `'100%'`, a number in layout units, or `'content'`. During a drag it samples the nearest open detent. Adapters can omit position reporting.
+- `parentIndex` and `parentDetent` are optional. To inherit the open slot across the whole group, use `resolveNestedOpen={({ parentIndex }) => ({ initialIndex: parentIndex })}`. An adapter can report an index alone when it cannot identify a configured value.
 - `target` is the inline or portal open payload. Persistent sheets open as portals.
-- Both open hooks accept `mode` and `initialDetent`. Each explicit option wins independently. For example, `open({ mode: 'push' })` on a portal control can still inherit a detent. Providing both options skips the resolver.
-- An omitted mode defaults to `push`. Without a detent hint the target uses its own opening configuration. Root opens, stale or foreign sources, and a closing top skip resolution. The store rejects duplicate or busy opens before calling the resolver.
+- Both open hooks accept `mode` and either `initialIndex` or `initialDetent`. Each explicit option wins independently. For example, `open({ mode: 'push' })` on a portal control can still inherit a detent. Providing both options skips the resolver.
+- An omitted mode defaults to `push`. Without a position hint the target uses its own opening configuration. Root opens, stale or foreign sources, and a closing top skip resolution. The store rejects duplicate or busy opens before calling the resolver.
 
 The SWM child matches the value against its own detents. See [SWM opening position](/built-in-adapters/swmansion#opening-position) for prop precedence and switch restoration.
 

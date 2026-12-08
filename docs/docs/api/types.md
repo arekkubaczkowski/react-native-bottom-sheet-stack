@@ -152,14 +152,19 @@ A sheet with nothing to close does not stop the cascade — only a refusal does.
 
 ### SheetAdapterRef
 
-The core adapter interface. Every adapter implements these two methods via `useImperativeHandle`.
+Every adapter implements `expand()` and `close()` via `useImperativeHandle`. An adapter with multiple positions can also report its current open position.
 
 ```tsx
 interface SheetAdapterRef {
   expand(): void;  // Called by coordinator to show the sheet
   close(): void;   // Called by coordinator to hide the sheet
+  getVisiblePosition?(): { index: number; detent: SheetDetent } | undefined;
+  getVisibleIndex?(): number | undefined;
+  getVisibleDetent?(): SheetDetent | undefined;
 }
 ```
+
+The manager samples `getVisiblePosition()` when an open needs the parent’s position. Return the one-based open index and its configured value together. When only the slot is identifiable, return `undefined` and supply the slot through `getVisibleIndex()`. An adapter that only implements `getVisibleDetent()` still supplies a value to the resolver.
 
 The coordinator calls `expand()` when the store status transitions to `'opening'`, and `close()` when status transitions to `'closing'` or `'hidden'`.
 

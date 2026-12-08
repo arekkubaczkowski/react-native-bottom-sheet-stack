@@ -20,6 +20,9 @@ import {
   useBottomSheetManager,
   useOnBeforeClose,
 } from 'react-native-bottom-sheet-stack';
+import { BottomSheetView } from '@gorhom/bottom-sheet';
+import { GorhomSheetAdapter } from 'react-native-bottom-sheet-stack/gorhom';
+import { ActionsSheetAdapter } from 'react-native-bottom-sheet-stack/actions-sheet';
 import { SwmansionSheetAdapter } from 'react-native-bottom-sheet-stack/swmansion';
 
 import { Badge, SecondaryButton, SmallButton } from '../components';
@@ -84,6 +87,15 @@ export const SwmansionDetentsSheet = ({ ref }: SheetRef) => {
               }
             />
           </View>
+          <SecondaryButton
+            title="Switch to Gorhom at this index"
+            onPress={() =>
+              open(<MixedPreview adapter="Gorhom" />, {
+                mode: 'switch',
+                initialIndex: ({ parentIndex }) => parentIndex,
+              })
+            }
+          />
           {Array.from({ length: 30 }, (_, row) => (
             <Text key={row} style={styles.listRow}>
               Row {row + 1}
@@ -110,6 +122,62 @@ function DetentPreview({ ref }: SheetRef) {
         <SecondaryButton title="Back to detents" onPress={close} />
       </View>
     </SwmansionSheetAdapter>
+  );
+}
+
+function MixedPreview({
+  ref,
+  adapter,
+}: SheetRef & { adapter: 'Gorhom' | 'Actions Sheet' }) {
+  const { close } = useBottomSheetContext();
+  const { open } = useBottomSheetManager();
+  const next = adapter === 'Gorhom' ? 'Actions Sheet' : 'Gorhom';
+  const content = (
+    <View style={styles.body}>
+      <Text style={sharedStyles.h1}>{adapter} preview</Text>
+      <Text style={styles.previewHint}>
+        Drag to a position, then open the next sheet.
+      </Text>
+      <SmallButton
+        title={`Switch to ${next} at this value`}
+        onPress={() =>
+          open(<MixedPreview adapter={next} />, {
+            mode: 'switch',
+            initialDetent: ({ parentDetent }) => parentDetent,
+          })
+        }
+      />
+      <SmallButton
+        title="Open Software Mansion at this index"
+        onPress={() =>
+          open(<DetentPreview />, {
+            mode: 'switch',
+            initialIndex: ({ parentIndex }) => parentIndex,
+          })
+        }
+      />
+      <SecondaryButton title="Back to previous sheet" onPress={close} />
+    </View>
+  );
+  return adapter === 'Gorhom' ? (
+    <GorhomSheetAdapter
+      ref={ref}
+      snapPoints={['50%', '100%']}
+      enableDynamicSizing={false}
+      backgroundStyle={styles.previewSurface}
+      handleIndicatorStyle={styles.previewHandle}
+    >
+      <BottomSheetView>{content}</BottomSheetView>
+    </GorhomSheetAdapter>
+  ) : (
+    <ActionsSheetAdapter
+      ref={ref}
+      snapPoints={[50, 100]}
+      containerStyle={styles.previewSurface}
+      indicatorStyle={styles.previewHandle}
+    >
+      <View style={styles.actionsPreview}>{content}</View>
+    </ActionsSheetAdapter>
   );
 }
 
@@ -307,6 +375,20 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     paddingBottom: 48,
     gap: 12,
+  },
+  previewSurface: {
+    backgroundColor: colors.surface,
+  },
+  previewHandle: {
+    backgroundColor: colors.textSecondary,
+  },
+  previewHint: {
+    color: colors.textSecondary,
+    fontSize: 15,
+    lineHeight: 23,
+  },
+  actionsPreview: {
+    minHeight: 560,
   },
   row: {
     flexDirection: 'row',

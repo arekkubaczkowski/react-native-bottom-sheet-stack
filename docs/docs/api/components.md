@@ -27,7 +27,7 @@ Root provider that manages the bottom sheet stack.
 | `id` | `string` | Yes | Unique identifier for this stack group |
 | `scaleConfig` | `ScaleConfig` | No | Scale animation configuration |
 | `backdrop` | `BackdropConfig \| false` | No | The group's default backdrop; `false` disables it for the whole group. A sheet overrides it with the `backdrop` prop on its adapter. See [Backdrop](/backdrop) |
-| `resolveNestedOpen` | `ResolveNestedOpen` | No | Select the mode and initial detent for an open from an active sheet in this group. See [Nested opens](/navigation-modes#nested-opens). |
+| `resolveNestedOpen` | `ResolveNestedOpen` | No | Select the mode and initial index or detent for an open from an active sheet in this group. See [Nested opens](/navigation-modes#nested-opens). |
 | `children` | `ReactNode` | Yes | App content |
 
 ---

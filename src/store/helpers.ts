@@ -49,7 +49,8 @@ export function applyModeToTopSheet(
   sheetsById: Record<string, BottomSheetState>,
   groupStack: string[],
   mode: OpenMode,
-  parentDetent?: SheetDetent
+  parentDetent?: SheetDetent,
+  parentIndex?: number
 ): Record<string, BottomSheetState> {
   const targetStatus = MODE_STATUS[mode];
   if (!targetStatus) return sheetsById;
@@ -60,6 +61,7 @@ export function applyModeToTopSheet(
   return updateSheet(sheetsById, topId, {
     status: targetStatus,
     restoreDetent: mode === 'switch' ? parentDetent : undefined,
+    restoreIndex: mode === 'switch' ? parentIndex : undefined,
   });
 }
 

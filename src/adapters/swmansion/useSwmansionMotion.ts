@@ -80,13 +80,15 @@ export function useSwmansionMotion(
     );
     return match > 0 ? match : undefined;
   };
+  const validOpenIndex = (requested?: number) =>
+    requested !== undefined &&
+    Number.isInteger(requested) &&
+    requested >= 1 &&
+    requested <= lastIndex
+      ? requested
+      : undefined;
   const openingIndex = (value: SheetDetent | undefined, requested?: number) => {
-    const validIndex =
-      requested !== undefined &&
-      Number.isInteger(requested) &&
-      requested >= 1 &&
-      requested <= lastIndex;
-    const hint = validIndex ? requested : indexForDetent(value);
+    const hint = validOpenIndex(requested) ?? indexForDetent(value);
     return resolveOpenIndex(
       expandedIndex ?? hint ?? defaultIndex ?? defaultExpandedIndex,
       lastIndex
@@ -241,9 +243,13 @@ export function useSwmansionMotion(
     getVisibleDetent: () => getVisiblePosition()?.detent,
     expand: () => {
       const sheet = useBottomSheetStore.getState().sheetsById[id];
-      const target =
-        indexForDetent(sheet?.restoreDetent) ??
-        openingIndex(sheet?.initialDetent, sheet?.initialIndex);
+      const restoring =
+        sheet?.restoreDetent !== undefined || sheet?.restoreIndex !== undefined;
+      const target = restoring
+        ? (indexForDetent(sheet.restoreDetent) ??
+          validOpenIndex(sheet.restoreIndex) ??
+          openingIndex(undefined))
+        : openingIndex(sheet?.initialDetent, sheet?.initialIndex);
       announceOpen(target);
       drive(target);
     },

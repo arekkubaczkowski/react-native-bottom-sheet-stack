@@ -10,7 +10,9 @@ import type {
   AdapterBackdropProps,
   SheetAdapterRef,
 } from '../../adapter.types';
-import { useSheetPreventDismiss } from '../../store';
+import { useStableCallback } from '../../useStableCallback';
+import { openPositionIndex } from '../openPosition';
+import { useBottomSheetStore, useSheetPreventDismiss } from '../../store';
 import { createSheetEventHandlers } from '../../bottomSheetCoordinator';
 import { useAdapterBackdrop } from '../../useAdapterBackdrop';
 import { useAdapterRef } from '../../useAdapterRef';
@@ -87,14 +89,55 @@ export const ActionsSheetAdapter = React.forwardRef<
     const { handleDismiss, handleOpened, handleClosed } =
       createSheetEventHandlers(id);
 
-    useImperativeHandle(
-      ref,
-      () => ({
-        expand: () => actionSheetRef.current?.show(),
-        close: () => actionSheetRef.current?.hide(),
-      }),
-      []
-    );
+    // Actions Sheet appends 100 when omitted. Percentages are relative to its content.
+    const configured = sheetProps.snapPoints ?? [];
+    const points =
+      configured[configured.length - 1] === 100
+        ? configured
+        : [...configured, 100];
+    const switchHide = useRef<'idle' | 'hiding' | 'reopening'>('idle');
+    const expand = useStableCallback(() => {
+      const sheet = useBottomSheetStore.getState().sheetsById[id];
+      if (!sheet || (sheet.status !== 'open' && sheet.status !== 'opening'))
+        return;
+      if (switchHide.current !== 'idle') {
+        // Actions Sheet drops show() during a hide animation.
+        switchHide.current = 'reopening';
+        return;
+      }
+      const target = openPositionIndex(sheet, points.length, (value) =>
+        typeof value === 'string' && value.endsWith('%')
+          ? points.indexOf(Number(value.slice(0, -1)))
+          : -1
+      );
+      const native = actionSheetRef.current;
+      if (native?.isOpen()) {
+        // A switch and immediate back can coalesce before the hide is driven.
+        if (target !== undefined && native.currentSnapIndex() !== target) {
+          native.snapToIndex(target);
+        }
+        handleOpened();
+      } else {
+        native?.show(target ?? sheetProps.initialSnapIndex);
+      }
+    });
+    useImperativeHandle(ref, () => ({
+      getVisiblePosition: () => {
+        const index = actionSheetRef.current?.currentSnapIndex();
+        if (index === undefined || points[index] === undefined)
+          return undefined;
+        return { index: index + 1, detent: `${points[index]}%` as const };
+      },
+      expand,
+      close: () => {
+        if (
+          useBottomSheetStore.getState().sheetsById[id]?.status === 'hidden'
+        ) {
+          switchHide.current = 'hiding';
+        }
+        actionSheetRef.current?.hide();
+      },
+    }));
 
     // Sprung with the sheet's own config rather than set discretely: a discrete
     // set puts the manager's backdrop at full opacity on the first frame, ahead
@@ -110,6 +153,17 @@ export const ActionsSheetAdapter = React.forwardRef<
 
     const onClose = () => {
       animatedIndex.set(withSpring(-1, closeAnimationConfig));
+      const wasHiding = switchHide.current !== 'idle';
+      const reopen = switchHide.current === 'reopening';
+      switchHide.current = 'idle';
+      if (
+        wasHiding &&
+        useBottomSheetStore.getState().sheetsById[id]?.status === 'opening'
+      ) {
+        // The native callback fires before the peer clears its hiding latch.
+        if (reopen) requestAnimationFrame(expand);
+        return;
+      }
       handleClosed();
     };
 
