@@ -34,6 +34,10 @@ const MySheet = forwardRef((props, ref) => {
 });
 ```
 
+## Opening position
+
+With `snapPoints={[200, '100%']}`, a dynamic content height between those two points makes the full-height position manager index 3 (Gorhom index 2). Use `initialDetent: '100%'` to select it regardless of content height, or `initialIndex: 2` to open at the middle point. With dynamic sizing disabled, the same list has only two positions. A positioned open waits until Gorhom measures its points.
+
 ## Props
 
 `GorhomSheetAdapterProps` extends [`BottomSheetProps`](https://gorhom.dev/react-native-bottom-sheet/props) — the full gorhom prop surface is accepted, nothing is omitted from the type. But the manager owns some of it at runtime.
@@ -44,7 +48,7 @@ It adds one prop of its own: `backdrop` (`BackdropConfig | false`) — see [Back
 
 | Prop | What the adapter does |
 |------|----------------------|
-| `index` | Set from the manager: `0` for portal and inline sheets, `-1` for a persistent sheet that is mounted but closed |
+| `index` | Owned by the manager. A positioned open starts closed until measurement. The usual inline and portal mount index is 0, and a hidden persistent sheet mounts at -1 |
 | `animatedIndex` | Replaced with the manager's shared value, which drives the backdrop and scale. A value you pass is still **mirrored** — the adapter writes every frame into it, so `animatedIndex` you own keeps working |
 | `onChange` | Wrapped — reports `handleOpened()` at index `>= 0`, then calls yours |
 | `onClose` | Wrapped — calls yours, then reports `handleClosed()` |

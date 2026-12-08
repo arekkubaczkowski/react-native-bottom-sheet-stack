@@ -232,3 +232,36 @@ it('reclaims the inline ref if a position callback throws before the store write
   expect(getSheetRef('editor')).toBeUndefined();
   expect(store().sheetsById.editor).toBeUndefined();
 });
+
+it('keeps the explicit mode and lets the provider inherit an index from the current top', () => {
+  openAndSettle('origin');
+  openAndSettle('menu');
+  setSheetRef('menu', {
+    current: {
+      expand: jest.fn(),
+      close: jest.fn(),
+      getVisiblePosition: () => ({ index: 3 }),
+    },
+  });
+  const { result } = renderOpener('origin', ({ parentIndex }) => ({
+    mode: 'replace',
+    initialIndex: parentIndex,
+  }));
+  act(() => expect(result.current.portal({ mode: 'push' })).toBe(true));
+  expect(statusOf('menu')).toBe('open');
+  expect(store().sheetsById[portalId]?.initialIndex).toBe(3);
+});
+
+it('lets a per-call detent override a provider index independently of the mode', () => {
+  openAndSettle('parent');
+  const { result } = renderOpener('parent', () => ({
+    mode: 'switch',
+    initialIndex: 2,
+  }));
+  act(() => expect(result.current.portal({ initialDetent: '75%' })).toBe(true));
+  expect(statusOf('parent')).toBe('hidden');
+  expect(store().sheetsById[portalId]).toMatchObject({
+    initialIndex: undefined,
+    initialDetent: '75%',
+  });
+});

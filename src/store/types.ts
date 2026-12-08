@@ -19,6 +19,7 @@ export interface BottomSheetState {
   initialDetent?: SheetDetent;
   /** Captured before switch hides this sheet; cleared on a fresh open. */
   restoreDetent?: SheetDetent;
+  restoreIndex?: number;
   content?: ReactNode;
   status: BottomSheetStatus;
   scaleBackground?: boolean;
@@ -97,21 +98,25 @@ export type SheetDetent = number | `${number}%` | 'content';
 
 export interface InitialPositionContext {
   parentId?: string;
+  /** One-based position in the parent’s effective list of open positions. */
   parentIndex?: number;
   parentDetent?: SheetDetent;
 }
 
 type OpeningValue<T> = T | ((context: InitialPositionContext) => T | undefined);
 
-export type InitialPositionOptions =
-  | { initialIndex?: OpeningValue<number>; initialDetent?: never }
-  | { initialDetent?: OpeningValue<SheetDetent>; initialIndex?: never };
+type OpeningPosition<I, D> =
+  | { initialIndex?: I; initialDetent?: never }
+  | { initialDetent?: D; initialIndex?: never };
 
-export type ResolveNestedOpen = (args: {
-  parentId: string;
-  target: OpenPayload;
-  parentDetent?: SheetDetent;
-}) => { mode?: OpenMode; initialDetent?: SheetDetent } | undefined;
+export type InitialPositionOptions = OpeningPosition<
+  OpeningValue<number>,
+  OpeningValue<SheetDetent>
+>;
+
+export type ResolveNestedOpen = (
+  args: InitialPositionContext & { parentId: string; target: OpenPayload }
+) => ({ mode?: OpenMode } & OpeningPosition<number, SheetDetent>) | undefined;
 
 /** What `mount()` accepts — a persistent sheet, pre-registered as hidden. */
 export type MountPayload = Omit<

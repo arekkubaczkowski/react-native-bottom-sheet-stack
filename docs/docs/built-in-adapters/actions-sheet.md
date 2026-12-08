@@ -27,6 +27,10 @@ function MyActionsSheet() {
 }
 ```
 
+## Opening position
+
+With `snapPoints={[50, 100]}`, `open(<Editor />, { initialIndex: 2 })` and `initialDetent: '100%'` both select native index 1. Actions Sheet interprets 100% as the full height of its content. A numeric manager detent is a height in layout units, so `initialDetent: 50` falls back to the sheet’s `initialSnapIndex`. A nested open reads the current snap index, including changes made by gesture.
+
 ## Props
 
 `ActionsSheetAdapterProps` is `Omit<ActionSheetProps, …>` — most of
