@@ -29,7 +29,16 @@ function MyActionsSheet() {
 
 ## Opening position
 
-With `snapPoints={[50, 100]}`, `open(<Editor />, { initialIndex: 2 })` and `initialDetent: '100%'` both select native index 1. Actions Sheet interprets 100% as the full height of its content. A numeric manager detent is a height in layout units, so `initialDetent: 50` falls back to the sheet’s `initialSnapIndex`. A nested open reads the current snap index, including changes made by gesture.
+Actions Sheet defines its native `snapPoints` prop in percentages of the sheet’s content. For example, `snapPoints={[50, 100]}` configures half the content height and the full content height.
+
+In the manager’s `open()` API, a percentage always includes `%`. A number always means a height in layout units.
+
+```tsx
+open(<Editor />, { initialDetent: '100%' }); // Full content height in Actions Sheet
+open(<Editor />, { initialIndex: 2 });       // Second configured position
+```
+
+With the list above, both calls open at the same position. Passing `initialDetent: 100` requests 100 layout units. Actions Sheet only has percentage points, so it uses its own opening configuration. To inherit a parent’s position after a drag, pass `initialIndex: ({ parentIndex }) => parentIndex`.
 
 ## Props
 
