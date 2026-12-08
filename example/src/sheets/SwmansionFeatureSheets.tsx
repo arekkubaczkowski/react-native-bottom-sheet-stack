@@ -135,8 +135,8 @@ function MixedPreview({
   const content = (
     <View style={styles.body}>
       <Text style={sharedStyles.h1}>{adapter} preview</Text>
-      <Text style={sharedStyles.text}>
-        Drag between the two positions, then open the next sheet.
+      <Text style={styles.previewHint}>
+        Drag to a position, then open the next sheet.
       </Text>
       <SmallButton
         title={`Switch to ${next} at this value`}
@@ -164,12 +164,19 @@ function MixedPreview({
       ref={ref}
       snapPoints={['50%', '100%']}
       enableDynamicSizing={false}
+      backgroundStyle={styles.previewSurface}
+      handleIndicatorStyle={styles.previewHandle}
     >
       <BottomSheetView>{content}</BottomSheetView>
     </GorhomSheetAdapter>
   ) : (
-    <ActionsSheetAdapter ref={ref} snapPoints={[50, 100]}>
-      <View style={{ minHeight: 480 }}>{content}</View>
+    <ActionsSheetAdapter
+      ref={ref}
+      snapPoints={[50, 100]}
+      containerStyle={styles.previewSurface}
+      indicatorStyle={styles.previewHandle}
+    >
+      <View style={styles.actionsPreview}>{content}</View>
     </ActionsSheetAdapter>
   );
 }
@@ -368,6 +375,20 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     paddingBottom: 48,
     gap: 12,
+  },
+  previewSurface: {
+    backgroundColor: colors.surface,
+  },
+  previewHandle: {
+    backgroundColor: colors.textSecondary,
+  },
+  previewHint: {
+    color: colors.textSecondary,
+    fontSize: 15,
+    lineHeight: 23,
+  },
+  actionsPreview: {
+    minHeight: 560,
   },
   row: {
     flexDirection: 'row',
