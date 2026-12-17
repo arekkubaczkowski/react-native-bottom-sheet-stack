@@ -19,82 +19,117 @@ import { getSheetRef } from './refsMap';
  */
 const REF_CALL_MAX_FRAMES = 10;
 
-/**
- * Calls `action` on the sheet's adapter ref, retrying across frames until the
- * ref exists — and re-checking the status each time, so a sheet that changed
- * its mind mid-wait is not driven to a stale target.
- */
-function driveSheetRef(
-  id: string,
-  expectedStatus: string,
-  action: (ref: NonNullable<ReturnType<typeof getSheetRef>>['current']) => void
-) {
-  let framesLeft = REF_CALL_MAX_FRAMES;
-
-  const attempt = () => {
-    const currentStatus = useBottomSheetStore.getState().sheetsById[id]?.status;
-    if (currentStatus !== expectedStatus) {
-      return;
-    }
-
-    const ref = getSheetRef(id)?.current;
-    if (ref) {
-      action(ref);
-      return;
-    }
-
-    if (--framesLeft <= 0) {
-      if (__DEV__) {
-        console.warn(
-          `[BottomSheet] Sheet "${id}" reached status "${expectedStatus}" but its ` +
-            'adapter never registered a ref, so the transition could not be driven. ' +
-            'The sheet has been forced to a closed state so the rest of its group ' +
-            'keeps working. Make sure the adapter forwards its ref (see useAdapterRef).'
-        );
-      }
-      // Without a terminal status an 'opening' sheet blocks every later open in
-      // its group, with no way back short of destroyAll().
-      useBottomSheetStore.getState().finishClosing(id);
-      return;
-    }
-
-    requestAnimationFrame(attempt);
-  };
-
-  requestAnimationFrame(attempt);
+interface PendingDrive {
+  status: Exclude<BottomSheetStatus, 'open'>;
+  framesLeft: number;
+  partner?: string;
 }
 
-/**
- * Subscribes to store changes and calls adapter ref methods.
- * Direction: Store → Adapter (via SheetAdapterRef)
- */
+function failMissingRef(id: string, status: BottomSheetStatus) {
+  if (__DEV__) {
+    console.warn(
+      `[BottomSheet] Sheet "${id}" reached status "${status}" but its ` +
+        'adapter never registered a ref, so the transition could not be driven. ' +
+        'The sheet has been forced to a closed state so the rest of its group ' +
+        'keeps working. Make sure the adapter forwards its ref (see useAdapterRef).'
+    );
+  }
+  useBottomSheetStore.getState().finishClosing(id);
+}
+
+/** One frame per group, including transitions that predate the host effect. */
 export function initBottomSheetCoordinator(groupId: string) {
-  return useBottomSheetStore.subscribe(
-    (s) =>
-      (s.stackOrderByGroup[groupId] ?? []).map((id) => ({
-        id,
-        status: s.sheetsById[id]?.status,
-      })),
-    (next, prev) => {
-      next.forEach(({ id, status }) => {
-        const prevStatus = prev.find((p) => p.id === id)?.status;
+  const pending = new Map<string, PendingDrive>();
+  let scheduled = false;
 
-        if (prevStatus === status) {
-          return;
-        }
-
-        switch (status) {
-          case 'opening':
-            driveSheetRef(id, 'opening', (ref) => ref?.expand());
-            break;
-          case 'hidden':
-          case 'closing':
-            driveSheetRef(id, status, (ref) => ref?.close());
-            break;
-        }
+  function schedule() {
+    if (!scheduled && pending.size) {
+      scheduled = true;
+      requestAnimationFrame(() => {
+        scheduled = false;
+        flush(false);
+        schedule();
       });
     }
+  }
+
+  function flush(layout: boolean) {
+    // Ref calls can synchronously change the stack. Snapshot the commands,
+    // then check their identity so even a same-id, same-status reopen is safe.
+    for (const [id, drive] of [...pending]) {
+      if (pending.get(id) !== drive) continue;
+      const { partner } = drive;
+      if (layout && partner === undefined) continue;
+      const ref = getSheetRef(id)?.current;
+      if (!ref) {
+        if (!layout && --drive.framesLeft === 0) {
+          pending.delete(id);
+          failMissingRef(id, drive.status);
+        }
+        continue;
+      }
+      // A portal can arrive several frames late. Wait in both directions so
+      // neither adapter gets a head start, without blocking unrelated closes.
+      if (
+        partner !== undefined &&
+        pending.get(partner)?.partner === id &&
+        !getSheetRef(partner)?.current
+      )
+        continue;
+      pending.delete(id);
+      if (drive.status === 'opening') ref.expand();
+      else ref.close();
+    }
+  }
+
+  const unsubscribe = useBottomSheetStore.subscribe(
+    (s) =>
+      new Map(
+        (s.stackOrderByGroup[groupId] ?? []).map((id) => [
+          id,
+          s.sheetsById[id]?.status,
+        ])
+      ),
+    (next, prev) => {
+      for (const id of pending.keys()) {
+        if (!next.has(id)) pending.delete(id);
+      }
+      for (const [id, status] of next) {
+        // subscribeWithSelector supplies the same snapshot twice on startup.
+        if (next !== prev && prev.get(id) === status) continue;
+        if (status && status !== 'open') {
+          const drive: PendingDrive = {
+            status,
+            framesLeft: REF_CALL_MAX_FRAMES,
+          };
+          pending.set(id, drive);
+          if (status === 'opening') {
+            // The stack is ordered bottom-up, so the parent is already queued.
+            const parentId =
+              useBottomSheetStore.getState().sheetsById[id]?.switchParentId;
+            const parent =
+              parentId === undefined ? undefined : pending.get(parentId);
+            if (parent?.status === 'hidden') {
+              drive.partner = parentId;
+              parent.partner = id;
+            }
+          }
+        } else {
+          pending.delete(id);
+        }
+      }
+      schedule();
+    },
+    { fireImmediately: true }
   );
+
+  return {
+    flushReadySwitch: () => flush(true),
+    unsubscribe: () => {
+      unsubscribe();
+      pending.clear();
+    },
+  };
 }
 
 /** Reads the live sheet status outside React. Returns `undefined` if the sheet is absent. */

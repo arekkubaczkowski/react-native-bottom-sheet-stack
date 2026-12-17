@@ -1,4 +1,5 @@
 import {
+  Profiler,
   type ComponentProps,
   type PropsWithChildren,
   type ReactElement,
@@ -13,6 +14,7 @@ import {
 } from 'react-native-reanimated';
 import * as reanimated from 'react-native-reanimated';
 
+import { BottomSheetHost } from '../BottomSheetHost';
 import { BottomSheetContext } from '../BottomSheet.context';
 import { BottomSheetDefaultIndexContext } from '../BottomSheetDefaultIndex.context';
 import { BottomSheetManagerProvider } from '../BottomSheetManager.provider';
@@ -162,6 +164,104 @@ afterEach(() => {
   unsubscribe = undefined;
 });
 
+describe('switch handoff', () => {
+  it('keeps a portal closed through the mount settle until the parent is ready', async () => {
+    store().open(portal('parent'));
+    store().markOpen('parent');
+    unsubscribe = initBottomSheetCoordinator('g1').unsubscribe;
+    store().open(portal('child'), 'switch');
+    const ref = makeAdapterRef();
+    setSheetRef('child', ref);
+    render(tree('child', ref, { detents: [0, '50%'] }, false));
+    settle(0);
+    await flushFrames(2);
+    expect(native().index).toBe(0);
+    const parent = { current: { expand: jest.fn(), close: jest.fn() } };
+    setSheetRef('parent', parent);
+    await flushFrames();
+    expect(parent.current.close).toHaveBeenCalledTimes(1);
+    expect(native().index).toBe(1);
+  });
+
+  it.each([
+    ['switch', 'ios'],
+    ['switch', 'android'],
+    ['push', 'ios'],
+    ['replace', 'ios'],
+  ] as const)(
+    'commits the expected inline %s targets on %s',
+    async (mode, platform) => {
+      jest.replaceProperty(Platform, 'OS', platform);
+      const commits: number[][] = [];
+      const latest = (duration: number) =>
+        mockNativeProps
+          .filter((props) => props.settleDuration === duration)
+          .at(-1);
+      const recordCommit = () => {
+        const child = latest(302);
+        if (child) commits.push([latest(301)!.index, child.index]);
+      };
+      render(
+        <SafeAreaProvider initialMetrics={initialMetrics}>
+          <BottomSheetManagerProvider id="g1">
+            <Profiler id="host" onRender={recordCommit}>
+              <BottomSheetHost />
+            </Profiler>
+          </BottomSheetManagerProvider>
+        </SafeAreaProvider>
+      );
+      const mount = (id: string, duration: number) => {
+        const ref = makeAdapterRef();
+        setSheetRef(id, ref);
+        act(() => {
+          store().open(
+            {
+              kind: 'inline',
+              id,
+              groupId: 'g1',
+              initialIndex: 1,
+              content: (
+                <SwmansionSheetAdapter
+                  ref={ref}
+                  detents={[0, '50%', '100%']}
+                  settleDuration={duration}
+                >
+                  <Text>{id}</Text>
+                </SwmansionSheetAdapter>
+              ),
+            },
+            mode
+          );
+        });
+        return () => latest(duration)!;
+      };
+      const parent = mount('parent', 301);
+      expect(parent().index).toBe(1);
+      await flushFrames();
+      act(() => parent().onSettle(1));
+
+      const child = mount('child', 302);
+      if (mode === 'switch') {
+        // Mount closed, then commit both targets before any queued frame.
+        // No commit may show two open sheets or two closed ones.
+        expect(commits[0]).toEqual([1, 0]);
+        expect(commits.at(-1)).toEqual([0, 1]);
+        expect(commits).not.toContainEqual([1, 1]);
+        expect(commits).not.toContainEqual([0, 0]);
+      } else {
+        expect(commits[0]).toEqual([1, 1]);
+      }
+      expect(parent().index).toBe(mode === 'switch' ? 0 : 1);
+      expect(child().index).toBe(1);
+      await flushFrames();
+      expect(parent().index).toBe(mode === 'push' ? 1 : 0);
+      expect(child().index).toBe(1);
+      act(() => child().onSettle(1));
+      expect(statusOf('child')).toBe('open');
+    }
+  );
+});
+
 describe('lifecycle', () => {
   it('opens on the settle of the open detent and closes on the settle of the closed one', async () => {
     renderOpening({ detents: [0, 'content'] });
@@ -189,7 +289,7 @@ describe('lifecycle', () => {
   });
 
   it('reports closed itself when asked to close a sheet that already rests closed', async () => {
-    unsubscribe = initBottomSheetCoordinator('g1');
+    unsubscribe = initBottomSheetCoordinator('g1').unsubscribe;
     renderPersistent();
     settle(0);
 
@@ -206,7 +306,7 @@ describe('lifecycle', () => {
   });
 
   it('waits for the native settle when asked to close a sheet that is still moving', async () => {
-    unsubscribe = initBottomSheetCoordinator('g1');
+    unsubscribe = initBottomSheetCoordinator('g1').unsubscribe;
     renderPersistent();
 
     act(() => {
@@ -221,7 +321,7 @@ describe('lifecycle', () => {
   });
 
   it('reports open itself when asked to expand a sheet that already rests open', async () => {
-    unsubscribe = initBottomSheetCoordinator('g1');
+    unsubscribe = initBottomSheetCoordinator('g1').unsubscribe;
     renderOpening();
     await flushFrames();
     settle(1);
@@ -243,7 +343,7 @@ describe('lifecycle', () => {
   });
 
   it('still reports open itself after detents shrank under the resting sheet', async () => {
-    unsubscribe = initBottomSheetCoordinator('g1');
+    unsubscribe = initBottomSheetCoordinator('g1').unsubscribe;
     const { rerender } = renderOpening({ detents: [0, 300, 600] });
     await flushFrames();
     settle(2);
@@ -268,7 +368,7 @@ describe('lifecycle', () => {
   ])(
     'inherits $detent and restores it after switch',
     async ({ start, dragged, detent, childIndex, byIndex }) => {
-      unsubscribe = initBottomSheetCoordinator('g1');
+      unsubscribe = initBottomSheetCoordinator('g1').unsubscribe;
       (useEvent as jest.Mock).mockImplementation((handler) => handler);
       const parent = () =>
         mockNativeProps.filter((props) => props.settleDuration === 301).at(-1)!;
@@ -444,7 +544,7 @@ describe('lifecycle', () => {
   });
 
   it('ignores a closed settle that is older than the open that followed it', async () => {
-    unsubscribe = initBottomSheetCoordinator('g1');
+    unsubscribe = initBottomSheetCoordinator('g1').unsubscribe;
     renderPersistent();
 
     expect(store().open(portal('p'))).toMatchObject({ opened: true });
@@ -459,7 +559,7 @@ describe('lifecycle', () => {
   });
 
   it('finishes a close the user flung back open', async () => {
-    unsubscribe = initBottomSheetCoordinator('g1');
+    unsubscribe = initBottomSheetCoordinator('g1').unsubscribe;
     renderOpening();
     await flushFrames();
     settle(1);
@@ -481,7 +581,7 @@ describe('lifecycle', () => {
   });
 
   it('leaves a sheet parked by switch alone when its closed settle arrives', async () => {
-    unsubscribe = initBottomSheetCoordinator('g1');
+    unsubscribe = initBottomSheetCoordinator('g1').unsubscribe;
     renderOpening();
     await flushFrames();
     settle(1);
@@ -501,7 +601,7 @@ describe('lifecycle', () => {
 
 describe('bridge rules', () => {
   it('waits for the settle when a persistent sheet is closed while rising, after a full cycle', async () => {
-    unsubscribe = initBottomSheetCoordinator('g1');
+    unsubscribe = initBottomSheetCoordinator('g1').unsubscribe;
     renderPersistent();
     settle(0);
     act(() => {
@@ -563,7 +663,7 @@ describe('bridge rules', () => {
   });
 
   it('sends a switch-parked sheet the user dragged up back down', async () => {
-    unsubscribe = initBottomSheetCoordinator('g1');
+    unsubscribe = initBottomSheetCoordinator('g1').unsubscribe;
     renderOpening();
     await flushFrames();
     settle(1);
@@ -593,7 +693,7 @@ describe('bridge rules', () => {
   });
 
   it('announces every open, not only the first', async () => {
-    unsubscribe = initBottomSheetCoordinator('g1');
+    unsubscribe = initBottomSheetCoordinator('g1').unsubscribe;
     const onIndexChange = jest.fn();
     renderPersistent({ onIndexChange });
     settle(0);
@@ -638,7 +738,7 @@ describe('bridge rules', () => {
   });
 
   it('clamps a settle that names a detent shrunk away since', async () => {
-    unsubscribe = initBottomSheetCoordinator('g1');
+    unsubscribe = initBottomSheetCoordinator('g1').unsubscribe;
     const { rerender } = renderOpening({ detents: [0, 300, 600] });
     await flushFrames();
     rerender({ detents: [0, 300] });
@@ -951,7 +1051,7 @@ describe('controlled index', () => {
   });
 
   it('announces the way back down after a closing sheet is flung up', async () => {
-    unsubscribe = initBottomSheetCoordinator('g1');
+    unsubscribe = initBottomSheetCoordinator('g1').unsubscribe;
     const onIndexChange = jest.fn();
     renderOpening({ onIndexChange });
     await flushFrames();

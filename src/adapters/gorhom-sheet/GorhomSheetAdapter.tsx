@@ -80,7 +80,7 @@ export const GorhomSheetAdapter = React.forwardRef<
     const { id } = useBottomSheetContext();
     const ref = useAdapterRef(forwardedRef);
     const contextAnimatedIndex = useAnimatedIndex();
-    const defaultIndex = useBottomSheetDefaultIndex();
+    const defaultIndex = useBottomSheetDefaultIndex(id);
     const preventDismiss = useSheetPreventDismiss(id);
 
     // A gorhom backdrop draws inside the sheet, so the sheet owns its backdrop:

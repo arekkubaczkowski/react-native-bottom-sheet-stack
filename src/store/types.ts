@@ -17,6 +17,8 @@ export interface BottomSheetState {
   id: string;
   initialIndex?: number;
   initialDetent?: SheetDetent;
+  /** The sheet to hide in the same frame as this opening. */
+  switchParentId?: string;
   /** Captured before switch hides this sheet; cleared on a fresh open. */
   restoreDetent?: SheetDetent;
   restoreIndex?: number;

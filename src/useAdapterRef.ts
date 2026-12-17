@@ -32,7 +32,7 @@ export function useAdapterRef(
   // The coordinator drives status *changes*, so an adapter mounting under a
   // live status has nobody to drive it: under `open` it opens itself; under
   // `closing` it cannot animate a close it never opened, so the sheet is ended
-  // in the store, as driveSheetRef's give-up path does. Passive effect: the
+  // in the store, as on a ref timeout. Passive effect: the
   // imperative handle is attached by then.
   useEffect(() => {
     if (!id || typeof ref !== 'object') {

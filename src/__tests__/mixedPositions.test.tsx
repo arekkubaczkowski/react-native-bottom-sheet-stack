@@ -19,6 +19,7 @@ import { setSheetRef } from '../refsMap';
 const mockShow = jest.fn();
 const mockSnap = jest.fn();
 const mockExpand = jest.fn();
+const mockGorhomMount = jest.fn();
 let mockActionIndex = 0;
 let mockActionClose: () => void;
 let mockActionIsOpen = false;
@@ -44,7 +45,12 @@ jest.mock('react-native-worklets', () => ({
 }));
 jest.mock('@gorhom/bottom-sheet', () => ({
   __esModule: true,
-  default: (props: { ref: React.Ref<unknown>; children: React.ReactNode }) => {
+  default: (props: {
+    ref: React.Ref<unknown>;
+    children: React.ReactNode;
+    index: number;
+  }) => {
+    mockGorhomMount(props.index);
     require('react').useImperativeHandle(props.ref, () => ({
       snapToIndex: mockSnap,
       expand: mockExpand,
@@ -130,7 +136,7 @@ it('restores a dynamic Gorhom point after switching to an Actions Sheet using a 
   mount('parent', 'gorhom');
   ensureAnimatedIndex('parent').set(1);
   jest.useFakeTimers();
-  const unsubscribe = initBottomSheetCoordinator('g1');
+  const unsubscribe = initBottomSheetCoordinator('g1').unsubscribe;
   try {
     act(() => {
       store().open(portal('child'), undefined, {
@@ -159,6 +165,22 @@ it('restores a dynamic Gorhom point after switching to an Actions Sheet using a 
     jest.useRealTimers();
   }
 });
+it('stages a Gorhom switch without position hints until the paired drive', () => {
+  openAndSettle('origin');
+  mount('origin', 'actions');
+  const coordinator = initBottomSheetCoordinator('g1');
+  try {
+    store().open(portal('child'), 'switch');
+    mount('child', 'gorhom');
+    expect(mockGorhomMount).toHaveBeenCalledWith(-1);
+    expect(mockExpand).not.toHaveBeenCalled();
+    act(() => coordinator.flushReadySwitch());
+    expect(mockExpand).toHaveBeenCalledTimes(1);
+  } finally {
+    coordinator.unsubscribe();
+  }
+});
+
 it('maps the appended Actions Sheet 100 percent point into the measured Gorhom list', () => {
   openAndSettle('parent');
   const parent = mount('parent', 'actions');
@@ -379,7 +401,9 @@ it.each(['gorhom', 'actions'] as const)(
         { initialDetent: ({ parentDetent }) => parentDetent }
       );
     });
-    mount('child', 'swm');
+    const child = mount('child', 'swm');
+    expect(mockSwm.index).toBe(0);
+    act(() => child.current!.expand());
     expect(mockSwm.index).toBe(2);
   }
 );

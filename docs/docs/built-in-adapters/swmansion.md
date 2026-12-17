@@ -80,6 +80,8 @@ On a fresh open, SWM uses the first applicable choice in this order:
 
 A wrapper that currently supplies `expandedIndex={1}` as a default can pass `defaultIndex={1}` to allow inheritance. The hint seeds each new open, including a persistent sheet’s next open. Gestures then move the sheet freely. A fixed-height sheet keeps its own detents.
 
+When `switch` has a parent, the incoming sheet mounts at its closed detent. The coordinator waits for both adapter refs and sends the parent's `close()` and the child's `expand()` together. This keeps both targets in the same React update even when the new content takes time to mount. A late portal delays both commands. Let the stack handle the transition instead of calling `close()` when the parent becomes hidden.
+
 Before `switch` hides the parent, the stack samples its visible detent. Returning to the parent restores that value if it still exists. If the detent list changed, the adapter tries the saved open index, then the parent’s opening configuration. During a drag, the adapter samples the continuous native index and rounds to the nearest open detent. The adapter uses the existing UI-thread position signal on iOS and Android.
 
 ## Props

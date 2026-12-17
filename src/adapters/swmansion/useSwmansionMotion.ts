@@ -100,7 +100,7 @@ export function useSwmansionMotion(
 
   useBackHandler(id, handleDismiss);
 
-  const mountIndex = useBottomSheetDefaultIndex();
+  const mountIndex = useBottomSheetDefaultIndex(id);
   const [index, setIndex] = useState(() =>
     mountIndex < 0 ? CLOSED_INDEX : openIndex
   );
@@ -125,6 +125,7 @@ export function useSwmansionMotion(
   const targetIndexRef = useRef(safeIndex);
   const settledIndexRef = useRef<number | null>(null);
   const openReportedRef = useRef(false);
+  const awaitingExpand = useRef(mountIndex < 0);
 
   useLayoutEffect(() => {
     // A detent shrink clamps the native target without emitting a settle.
@@ -155,7 +156,10 @@ export function useSwmansionMotion(
     if (isClosedDetent(detents[settledIndex])) {
       if (status === 'closing') {
         handleClosed();
-      } else if (status === 'open' || status === 'opening') {
+      } else if (
+        status === 'open' ||
+        (status === 'opening' && !awaitingExpand.current)
+      ) {
         setIndex(openIndex);
         announceOpen();
       }
@@ -242,6 +246,7 @@ export function useSwmansionMotion(
     getVisiblePosition,
     getVisibleDetent: () => getVisiblePosition()?.detent,
     expand: () => {
+      awaitingExpand.current = false;
       const sheet = useBottomSheetStore.getState().sheetsById[id];
       const restoring =
         sheet?.restoreDetent !== undefined || sheet?.restoreIndex !== undefined;
