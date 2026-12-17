@@ -1,6 +1,12 @@
 import React from 'react';
-import { render, act } from '@testing-library/react-native';
+import { render, renderHook, act } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import {
+  BottomSheetHost,
+  BottomSheetManagerProvider,
+  getSheetStatus,
+  useBottomSheetManager,
+} from '../index';
 import { SwmansionSheetAdapter } from '../adapters/swmansion';
 import { useAnimatedReaction } from 'react-native-reanimated';
 import { initBottomSheetCoordinator } from '../bottomSheetCoordinator';
@@ -15,6 +21,7 @@ import type { SheetAdapterRef } from '../adapter.types';
 import { ensureAnimatedIndex } from '../animatedRegistry';
 import {
   makeRef,
+  mockAnimationFrames,
   openAndSettle,
   portal,
   setupSheetTest,
@@ -25,6 +32,8 @@ import { setSheetRef } from '../refsMap';
 const mockShow = jest.fn();
 const mockSnap = jest.fn();
 const mockExpand = jest.fn();
+const mockClose = jest.fn();
+let mockGorhom: { onChange(index: number): void; onClose(): void };
 const mockGorhomMount = jest.fn();
 let mockActionIndex = 0;
 let mockActionClose: () => void;
@@ -55,12 +64,15 @@ jest.mock('@gorhom/bottom-sheet', () => ({
     ref: React.Ref<unknown>;
     children: React.ReactNode;
     index: number;
+    onChange(index: number): void;
+    onClose(): void;
   }) => {
+    mockGorhom = props;
     mockGorhomMount(props.index);
     require('react').useImperativeHandle(props.ref, () => ({
       snapToIndex: mockSnap,
       expand: mockExpand,
-      close: jest.fn(),
+      close: mockClose,
     }));
     return props.children;
   },
@@ -137,6 +149,86 @@ const mount = (id: string, kind: 'actions' | 'gorhom' | 'swm') => {
   );
   return ref;
 };
+
+function Stack({ children }: React.PropsWithChildren) {
+  return (
+    <SafeAreaProvider initialMetrics={metrics}>
+      <BottomSheetManagerProvider id="live">
+        {children}
+        <BottomSheetHost />
+      </BottomSheetManagerProvider>
+    </SafeAreaProvider>
+  );
+}
+
+it.each([
+  { name: 'default height', options: {}, target: 2 },
+  { name: 'middle index', options: { initialIndex: 2 }, target: 1 },
+  { name: 'exact detent', options: { initialDetent: '25%' }, target: 0 },
+] as const)(
+  'switches from SWM to Gorhom at the $name after measurement and back',
+  async ({ options, target }) => {
+    const nextFrame = mockAnimationFrames();
+    const { result } = renderHook(useBottomSheetManager, { wrapper: Stack });
+    act(() => {
+      result.current.open(
+        <SwmansionSheetAdapter detents={[0, '50%', '100%']} defaultIndex={1}>
+          {null}
+        </SwmansionSheetAdapter>,
+        { id: 'settings' }
+      );
+    });
+    expect(mockSwm.index).toBe(1);
+    act(() => mockSwm.onSettle(1));
+
+    mockLayout.animatedLayoutState.value.handleHeight = -1;
+    act(() => {
+      result.current.open(
+        <GorhomSheetAdapter snapPoints={['25%', '100%']}>
+          {null}
+        </GorhomSheetAdapter>,
+        { id: 'products', mode: 'switch', ...options }
+      );
+    });
+    nextFrame();
+    expect(mockSwm.index).toBe(1);
+    expect(mockGorhomMount).toHaveBeenLastCalledWith(-1);
+    expect(mockExpand).not.toHaveBeenCalled();
+    expect(mockSnap).not.toHaveBeenCalled();
+
+    expect(getSheetStatus('products')).toBe('opening');
+    mockLayout.animatedLayoutState.value.handleHeight = 24;
+    nextFrame();
+    nextFrame();
+    expect(mockSwm.index).toBe(0);
+    if (target === 2) {
+      expect(mockExpand).toHaveBeenCalledTimes(1);
+      expect(mockSnap).not.toHaveBeenCalled();
+    } else {
+      expect(mockSnap.mock.calls).toEqual([[target]]);
+      expect(mockExpand).not.toHaveBeenCalled();
+    }
+    act(() => {
+      mockSwm.onSettle(0);
+      mockGorhom.onChange(target);
+    });
+    expect(getSheetStatus('products')).toBe('open');
+    await act(async () => {
+      await result.current.close('products');
+    });
+    nextFrame();
+    nextFrame();
+    expect(mockClose).toHaveBeenCalledTimes(1);
+    expect(mockSwm.index).toBe(1);
+    act(() => {
+      mockGorhom.onClose();
+      mockSwm.onSettle(1);
+    });
+    expect(getSheetStatus('products')).toBeUndefined();
+    expect(getSheetStatus('settings')).toBe('open');
+  }
+);
+
 it.each(['switch', 'replace'] as const)(
   'waits for Gorhom to measure before starting either side of %s',
   (mode) => {
