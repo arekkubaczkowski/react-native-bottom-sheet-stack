@@ -20,6 +20,7 @@ import type { SheetAdapterRef, SheetAdapterEvents } from 'react-native-bottom-sh
 interface SheetAdapterRef {
   expand(): void;  // Show the overlay
   close(): void;   // Hide the overlay
+  isReadyToExpand?(): boolean; // Optional when native layout must finish first
 }
 
 // You call these back to the store:
@@ -29,6 +30,8 @@ interface SheetAdapterEvents {
   handleClosed(): void;   // Hide animation done
 }
 ```
+
+Mount the overlay closed. The coordinator starts all commands for one stack change together. For example, during a replacement it waits to close the outgoing sheet until the incoming one can expand. If your adapter needs a native measurement before it can move, return `false` from `isReadyToExpand()` until that measurement is available. The coordinator retries for up to ten animation frames. A sheet whose adapter remains unavailable is removed so other sheets can still open.
 
 It should also:
 

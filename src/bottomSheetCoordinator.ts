@@ -19,17 +19,18 @@ import { getSheetRef } from './refsMap';
  */
 const REF_CALL_MAX_FRAMES = 10;
 
-interface PendingDrive {
-  status: Exclude<BottomSheetStatus, 'open'>;
+type Target = Exclude<BottomSheetStatus, 'open'>;
+
+interface Transition {
+  targets: Map<string, Target>;
   framesLeft: number;
-  partner?: string;
 }
 
-function failMissingRef(id: string, status: BottomSheetStatus) {
+function failUnavailableAdapter(id: string, status: Target) {
   if (__DEV__) {
     console.warn(
       `[BottomSheet] Sheet "${id}" reached status "${status}" but its ` +
-        'adapter never registered a ref, so the transition could not be driven. ' +
+        'adapter never registered a ref or became ready to move. ' +
         'The sheet has been forced to a closed state so the rest of its group ' +
         'keeps working. Make sure the adapter forwards its ref (see useAdapterRef).'
     );
@@ -37,48 +38,55 @@ function failMissingRef(id: string, status: BottomSheetStatus) {
   useBottomSheetStore.getState().finishClosing(id);
 }
 
-/** One frame per group, including transitions that predate the host effect. */
+/**
+ * Each store write describes one transition. The store decides which sheets
+ * open, hide or close. The coordinator starts those targets together, without
+ * needing to know which navigation mode produced them.
+ */
 export function initBottomSheetCoordinator(groupId: string) {
-  const pending = new Map<string, PendingDrive>();
+  const pending = new Set<Transition>();
   let scheduled = false;
 
   function schedule() {
-    if (!scheduled && pending.size) {
-      scheduled = true;
-      requestAnimationFrame(() => {
-        scheduled = false;
-        flush(false);
-        schedule();
-      });
-    }
+    if (scheduled || !pending.size) return;
+    scheduled = true;
+    requestAnimationFrame(() => {
+      scheduled = false;
+      flush('frame');
+      schedule();
+    });
   }
 
-  function flush(layout: boolean) {
-    // Ref calls can synchronously change the stack. Snapshot the commands,
-    // then check their identity so even a same-id, same-status reopen is safe.
-    for (const [id, drive] of [...pending]) {
-      if (pending.get(id) !== drive) continue;
-      const { partner } = drive;
-      if (layout && partner === undefined) continue;
-      const ref = getSheetRef(id)?.current;
-      if (!ref) {
-        if (!layout && --drive.framesLeft === 0) {
-          pending.delete(id);
-          failMissingRef(id, drive.status);
+  function flush(phase: 'layout' | 'frame') {
+    // Ref calls can synchronously change the stack. A superseded transition
+    // must never drive a newly opened sheet that happens to reuse the same id.
+    for (const transition of [...pending]) {
+      const { targets } = transition;
+      const commands = Array.from(targets, ([id, status]) => {
+        const ref = getSheetRef(id)?.current;
+        const ready =
+          typeof ref?.expand === 'function' &&
+          typeof ref.close === 'function' &&
+          (status !== 'opening' || ref.isReadyToExpand?.() !== false);
+        return { id, status, ref: ready ? ref : undefined };
+      });
+      const missing = commands.filter(({ ref }) => !ref);
+      if (missing.length) {
+        if (phase === 'layout' || --transition.framesLeft > 0) continue;
+        // A failed opening can restore its parent, cancelling a queued hide.
+        for (const { id, status } of missing) {
+          if (pending.has(transition) && targets.delete(id)) {
+            failUnavailableAdapter(id, status);
+          }
         }
-        continue;
       }
-      // A portal can arrive several frames late. Wait in both directions so
-      // neither adapter gets a head start, without blocking unrelated closes.
-      if (
-        partner !== undefined &&
-        pending.get(partner)?.partner === id &&
-        !getSheetRef(partner)?.current
-      )
-        continue;
-      pending.delete(id);
-      if (drive.status === 'opening') ref.expand();
-      else ref.close();
+      for (const { id, status, ref } of commands) {
+        if (!pending.has(transition)) break;
+        if (!ref || !targets.delete(id)) continue;
+        if (status === 'opening') ref.expand();
+        else ref.close();
+      }
+      pending.delete(transition);
     }
   }
 
@@ -91,40 +99,28 @@ export function initBottomSheetCoordinator(groupId: string) {
         ])
       ),
     (next, prev) => {
-      for (const id of pending.keys()) {
-        if (!next.has(id)) pending.delete(id);
-      }
-      for (const [id, status] of next) {
-        // subscribeWithSelector supplies the same snapshot twice on startup.
-        if (next !== prev && prev.get(id) === status) continue;
-        if (status && status !== 'open') {
-          const drive: PendingDrive = {
-            status,
-            framesLeft: REF_CALL_MAX_FRAMES,
-          };
-          pending.set(id, drive);
-          if (status === 'opening') {
-            // The stack is ordered bottom-up, so the parent is already queued.
-            const parentId =
-              useBottomSheetStore.getState().sheetsById[id]?.switchParentId;
-            const parent =
-              parentId === undefined ? undefined : pending.get(parentId);
-            if (parent?.status === 'hidden') {
-              drive.partner = parentId;
-              parent.partner = id;
-            }
-          }
-        } else {
-          pending.delete(id);
+      for (const transition of pending) {
+        for (const [id, status] of transition.targets) {
+          if (next.get(id) !== status) transition.targets.delete(id);
         }
+        if (!transition.targets.size) pending.delete(transition);
       }
-      schedule();
+      const targets = new Map<string, Target>();
+      for (const [id, status] of next) {
+        // On startup, replay pending targets that predate the host effect.
+        if (next !== prev && prev.get(id) === status) continue;
+        if (status && status !== 'open') targets.set(id, status);
+      }
+      if (targets.size) {
+        pending.add({ targets, framesLeft: REF_CALL_MAX_FRAMES });
+        schedule();
+      }
     },
     { fireImmediately: true }
   );
 
   return {
-    flushReadySwitch: () => flush(true),
+    flushReady: () => flush('layout'),
     unsubscribe: () => {
       unsubscribe();
       pending.clear();

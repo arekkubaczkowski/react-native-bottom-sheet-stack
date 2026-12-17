@@ -10,7 +10,6 @@ import {
   useSheetPortalSession,
   useUnmount,
 } from './store';
-import { BottomSheetDefaultIndexContext } from './BottomSheetDefaultIndex.context';
 import { useMaybeBottomSheetManagerContext } from './BottomSheetManager.context';
 import { BottomSheetRefContext } from './BottomSheetRef.context';
 import type { BottomSheetPortalId } from './portal.types';
@@ -61,11 +60,9 @@ export function BottomSheetPersistent({
       style={StyleSheet.absoluteFill}
     >
       <BottomSheetContext.Provider value={{ id }}>
-        <BottomSheetDefaultIndexContext.Provider value={{ defaultIndex: -1 }}>
-          <BottomSheetRefContext.Provider value={sheetRef}>
-            {children}
-          </BottomSheetRefContext.Provider>
-        </BottomSheetDefaultIndexContext.Provider>
+        <BottomSheetRefContext.Provider value={sheetRef}>
+          {children}
+        </BottomSheetRefContext.Provider>
       </BottomSheetContext.Provider>
     </Portal>
   );

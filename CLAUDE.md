@@ -120,15 +120,17 @@ and `handleDismiss` → **`requestClose(id)` when an `onBeforeClose` interceptor
 registered**, otherwise `startClosing()` directly. Routing through `requestClose`
 is what makes a user gesture honour the interceptor — do not simplify it back.
 
-The coordinator owns one pending command per sheet, including any transitions
-already in progress when the host subscribes. A switch records `switchParentId`
-on the opening sheet. SWM and Gorhom mount it closed. The host layout effect
-asks the coordinator to drive ready pairs together. If either ref is late, both
-wait. Each missing ref gets up to 10 `requestAnimationFrame` attempts.
+Each change to the stack produces a single set of adapter commands. The
+coordinator also picks up transitions in progress when the host subscribes.
+SWM and Gorhom mount closed. The host layout effect starts ready commands
+together. A push only opens the new sheet. A switch hides the previous sheet
+and a replace closes it, both alongside the new sheet's opening. Returning
+from a switch also drives both sheets together. If any ref is late or an adapter reports
+`isReadyToExpand() === false`, the set waits for up to 10 animation frames. Unrelated changes can proceed.
 Changing status or leaving the stack invalidates a queued command, even when
 the same id opens again before the next frame.
 
-The store can reach a terminal status before the
+The store can reach a transition status before the
 adapter mounts (a portal sheet must teleport first); a single attempt silently
 no-ops and wedges the sheet. A sheet stuck at `'closing'` does **not** wedge
 later opens in the group — `group-busy` is `'opening'`-only. It costs

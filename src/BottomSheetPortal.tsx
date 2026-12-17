@@ -6,7 +6,6 @@ import { Portal } from 'react-native-teleport';
 
 import { BottomSheetContext } from './BottomSheet.context';
 import { useSheetPortalSession } from './store';
-import { BottomSheetDefaultIndexContext } from './BottomSheetDefaultIndex.context';
 import { BottomSheetRefContext } from './BottomSheetRef.context';
 import type { BottomSheetPortalId } from './portal.types';
 import { getSheetRef } from './refsMap';
@@ -29,11 +28,9 @@ export function BottomSheetPortal({ id, children }: BottomSheetPortalProps) {
   return (
     <Portal hostName={portalName} style={StyleSheet.absoluteFill}>
       <BottomSheetContext.Provider value={{ id }}>
-        <BottomSheetDefaultIndexContext.Provider value={{ defaultIndex: 0 }}>
-          <BottomSheetRefContext.Provider value={ref}>
-            {children}
-          </BottomSheetRefContext.Provider>
-        </BottomSheetDefaultIndexContext.Provider>
+        <BottomSheetRefContext.Provider value={ref}>
+          {children}
+        </BottomSheetRefContext.Provider>
       </BottomSheetContext.Provider>
     </Portal>
   );

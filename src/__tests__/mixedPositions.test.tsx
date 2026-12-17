@@ -13,7 +13,13 @@ import { GorhomSheetAdapter } from '../adapters/gorhom-sheet';
 import { BottomSheetContext } from '../BottomSheet.context';
 import type { SheetAdapterRef } from '../adapter.types';
 import { ensureAnimatedIndex } from '../animatedRegistry';
-import { openAndSettle, portal, setupSheetTest, store } from './testUtils';
+import {
+  makeRef,
+  openAndSettle,
+  portal,
+  setupSheetTest,
+  store,
+} from './testUtils';
 import { setSheetRef } from '../refsMap';
 
 const mockShow = jest.fn();
@@ -131,6 +137,30 @@ const mount = (id: string, kind: 'actions' | 'gorhom' | 'swm') => {
   );
   return ref;
 };
+it.each(['switch', 'replace'] as const)(
+  'waits for Gorhom to measure before starting either side of %s',
+  (mode) => {
+    const parent = makeRef();
+    setSheetRef('parent', parent);
+    openAndSettle('parent');
+    const coordinator = initBottomSheetCoordinator('g1');
+    try {
+      store().open(portal('child'), mode);
+      mockLayout.animatedLayoutState.value.handleHeight = -1;
+      mount('child', 'gorhom');
+      act(() => coordinator.flushReady());
+      expect(parent.current.close).not.toHaveBeenCalled();
+      expect(mockExpand).not.toHaveBeenCalled();
+      mockLayout.animatedLayoutState.value.handleHeight = 24;
+      act(() => coordinator.flushReady());
+      expect(parent.current.close).toHaveBeenCalledTimes(1);
+      expect(mockExpand).toHaveBeenCalledTimes(1);
+    } finally {
+      coordinator.unsubscribe();
+    }
+  }
+);
+
 it('restores a dynamic Gorhom point after switching to an Actions Sheet using a provider index', () => {
   openAndSettle('parent');
   mount('parent', 'gorhom');
@@ -174,7 +204,7 @@ it('stages a Gorhom switch without position hints until the paired drive', () =>
     mount('child', 'gorhom');
     expect(mockGorhomMount).toHaveBeenCalledWith(-1);
     expect(mockExpand).not.toHaveBeenCalled();
-    act(() => coordinator.flushReadySwitch());
+    act(() => coordinator.flushReady());
     expect(mockExpand).toHaveBeenCalledTimes(1);
   } finally {
     coordinator.unsubscribe();
@@ -362,6 +392,7 @@ it.each(['gorhom', 'actions'] as const)(
     store().open(portal('parent'));
     const parent = mount('parent', 'swm');
     act(() => {
+      parent.current!.expand();
       mockSwm.onSettle(1);
       mockSwm.onIndexChange(2);
       ensureAnimatedIndex('parent').set(1);

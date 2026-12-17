@@ -80,10 +80,10 @@ export function BottomSheetHost({ SheetWrapper }: BottomSheetHostProps) {
     };
   }, [groupId]);
 
-  // Descendant imperative handles are attached. Start both sides before
+  // Descendant imperative handles are attached. Start ready transitions before
   // passive effects can occupy JS, leaving late portal refs to the frame retry.
   useLayoutEffect(() => {
-    coordinator.current?.flushReadySwitch();
+    coordinator.current?.flushReady();
   }, [sheetRenderData, groupId]);
 
   useEffect(() => {

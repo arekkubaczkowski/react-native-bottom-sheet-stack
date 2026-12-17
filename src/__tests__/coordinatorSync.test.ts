@@ -172,6 +172,49 @@ describe('store to adapter sync', () => {
     }
   );
 
+  it('waits for a replacement portal without holding up a separate close', async () => {
+    const other = makeRef();
+    const parent = makeRef();
+    setSheetRef('other', other);
+    setSheetRef('a', parent);
+    store().open(portal('other'));
+    store().markOpen('other');
+    store().open(portal('a'));
+    store().markOpen('a');
+    unsubscribe = initBottomSheetCoordinator('g1').unsubscribe;
+    store().startClosing('other');
+    store().open(portal('b'), 'replace');
+    await flushFrames(2);
+    expect(other.current.close).toHaveBeenCalledTimes(1);
+    expect(parent.current.close).not.toHaveBeenCalled();
+    const child = makeRef();
+    setSheetRef('b', child);
+    await flushFrames(2);
+    expect(parent.current.close).toHaveBeenCalledTimes(1);
+    expect(child.current.expand).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits for the returning parent before closing its child', async () => {
+    const parent = makeRef();
+    const child = makeRef();
+    setSheetRef('a', parent);
+    setSheetRef('b', child);
+    store().open(portal('a'));
+    store().markOpen('a');
+    unsubscribe = initBottomSheetCoordinator('g1').unsubscribe;
+    store().open(portal('b'), 'switch');
+    await flushFrames();
+    store().markOpen('b');
+    setSheetRef('a', { current: null });
+    store().startClosing('b');
+    await flushFrames(2);
+    expect(child.current.close).not.toHaveBeenCalled();
+    setSheetRef('a', parent);
+    await flushFrames(2);
+    expect(child.current.close).toHaveBeenCalledTimes(1);
+    expect(parent.current.expand).toHaveBeenCalledTimes(1);
+  });
+
   it('never hides the parent when the switch child fails to mount', async () => {
     const parent = makeRef();
     setSheetRef('a', parent);
@@ -218,8 +261,8 @@ describe('store to adapter sync', () => {
     unsubscribe = coordinator.unsubscribe;
     for (const id of ['b', 'c']) {
       store().open(portal(id), 'switch');
-      coordinator.flushReadySwitch();
-      coordinator.flushReadySwitch();
+      coordinator.flushReady();
+      coordinator.flushReady();
       store().markOpen(id);
       await flushFrames();
     }

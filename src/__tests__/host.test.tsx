@@ -129,6 +129,45 @@ class FallbackBoundary extends Component<
 }
 
 describe('BottomSheetHost SheetWrapper', () => {
+  it('does not replay an opening acknowledged during host layout', () => {
+    renderHost();
+    fallbackExpand.mockClear();
+    fallbackExpand.mockImplementationOnce(() => store().markOpen('sync'));
+    const Wrapper = () => <FallbackAdapter sheetRef={undefined} />;
+    act(() => {
+      managerHolder.api.open(<Wrapper />, { id: 'sync' });
+    });
+    expect(store().sheetsById.sync?.status).toBe('open');
+    expect(fallbackExpand).toHaveBeenCalledTimes(1);
+  });
+
+  it('finishes a sheet dismissed during its first layout without waiting for a settle', () => {
+    renderHost();
+    fallbackExpand.mockImplementationOnce(() =>
+      store().startClosing('cancelled')
+    );
+    const Wrapper = () => <FallbackAdapter sheetRef={undefined} />;
+    act(() => {
+      managerHolder.api.open(<Wrapper />, { id: 'cancelled' });
+    });
+    expect(store().sheetsById.cancelled).toBeUndefined();
+  });
+
+  it('connects a wrapped inline adapter to both the manager and its own ref', () => {
+    const local = createRef<SheetAdapterRef>();
+    const Wrapper = () => <FallbackAdapter sheetRef={local} />;
+    const screen = renderHost();
+    fallbackExpand.mockClear();
+    act(() => {
+      managerHolder.api.open(<Wrapper />, { id: 'wrapped' });
+    });
+    expect(local.current).toBeTruthy();
+    expect(getSheetRef('wrapped')?.current).toBe(local.current);
+    expect(fallbackExpand).toHaveBeenCalledTimes(1);
+    screen.unmount();
+    expect(local.current).toBeNull();
+  });
+
   it('renders inline content unchanged when no wrapper is given', () => {
     const screen = renderHost();
     act(() => openInline('a', <Text>body</Text>));

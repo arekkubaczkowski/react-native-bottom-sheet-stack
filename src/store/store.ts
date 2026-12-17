@@ -147,7 +147,6 @@ export const useBottomSheetStore = create(
       const initialDetent = explicitPosition
         ? requestedDetent
         : resolved?.initialDetent;
-      const switchParentId = openMode === 'switch' ? parentId : undefined;
       const fields = toStoreFields(sheet);
 
       // Past the guards an existing record is always a persistent sheet, and
@@ -179,7 +178,6 @@ export const useBottomSheetStore = create(
               ...existingSheet,
               initialIndex,
               initialDetent,
-              switchParentId,
               restoreDetent: undefined,
               restoreIndex: undefined,
               status: 'opening',
@@ -191,7 +189,6 @@ export const useBottomSheetStore = create(
               ...fields,
               initialIndex,
               initialDetent,
-              switchParentId,
               status: 'opening',
               portalSession,
             };
@@ -211,10 +208,7 @@ export const useBottomSheetStore = create(
       return { opened: true, id: sheet.id };
     },
 
-    markOpen: (id) =>
-      set((state) =>
-        patchSheet(state, id, { status: 'open', switchParentId: undefined })
-      ),
+    markOpen: (id) => set((state) => patchSheet(state, id, { status: 'open' })),
 
     startClosing: (id) =>
       set((state) => {

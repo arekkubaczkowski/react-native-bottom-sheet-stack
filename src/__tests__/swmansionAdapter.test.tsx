@@ -16,7 +16,6 @@ import * as reanimated from 'react-native-reanimated';
 
 import { BottomSheetHost } from '../BottomSheetHost';
 import { BottomSheetContext } from '../BottomSheet.context';
-import { BottomSheetDefaultIndexContext } from '../BottomSheetDefaultIndex.context';
 import { BottomSheetManagerProvider } from '../BottomSheetManager.provider';
 import { BottomSheetRefContext } from '../BottomSheetRef.context';
 import * as swmansionSubpath from '../adapters/swmansion';
@@ -72,36 +71,32 @@ const makeAdapterRef = () => ({ current: null as SheetAdapterRef | null });
 const tree = (
   id: string,
   ref: { current: SheetAdapterRef | null },
-  props: AdapterProps,
-  persistent: boolean
+  props: AdapterProps
 ): ReactElement => (
   <SafeAreaProvider initialMetrics={initialMetrics}>
     <BottomSheetManagerProvider id="g1">
       <BottomSheetContext.Provider value={{ id }}>
-        <BottomSheetDefaultIndexContext.Provider
-          value={{ defaultIndex: persistent ? -1 : 0 }}
-        >
-          <BottomSheetRefContext.Provider value={ref}>
-            <SwmansionSheetAdapter {...props}>
-              {props.children ?? <Text>body</Text>}
-            </SwmansionSheetAdapter>
-          </BottomSheetRefContext.Provider>
-        </BottomSheetDefaultIndexContext.Provider>
+        <BottomSheetRefContext.Provider value={ref}>
+          <SwmansionSheetAdapter {...props}>
+            {props.children ?? <Text>body</Text>}
+          </SwmansionSheetAdapter>
+        </BottomSheetRefContext.Provider>
       </BottomSheetContext.Provider>
     </BottomSheetManagerProvider>
   </SafeAreaProvider>
 );
 
-/** A portal sheet: on the stack as `opening`, adapter mounted at its open index. */
+/** Simulate the opening drive in standalone adapter tests without a host. */
 const renderOpening = (props: AdapterProps = {}, id = 'a') => {
   store().open(portal(id));
   const ref = makeAdapterRef();
   setSheetRef(id, ref);
-  const view = render(tree(id, ref, props, false));
+  const view = render(tree(id, ref, props));
+  act(() => ref.current!.expand());
   return {
     ...view,
     ref,
-    rerender: (next: AdapterProps) => view.rerender(tree(id, ref, next, false)),
+    rerender: (next: AdapterProps) => view.rerender(tree(id, ref, next)),
   };
 };
 
@@ -110,11 +105,11 @@ const renderPersistent = (props: AdapterProps = {}, id = 'p') => {
   store().mount({ id, groupId: 'g1' });
   const ref = makeAdapterRef();
   setSheetRef(id, ref);
-  const view = render(tree(id, ref, props, true));
+  const view = render(tree(id, ref, props));
   return {
     ...view,
     ref,
-    rerender: (next: AdapterProps) => view.rerender(tree(id, ref, next, true)),
+    rerender: (next: AdapterProps) => view.rerender(tree(id, ref, next)),
   };
 };
 
@@ -164,7 +159,7 @@ afterEach(() => {
   unsubscribe = undefined;
 });
 
-describe('switch handoff', () => {
+describe('coordinated transitions', () => {
   it('keeps a portal closed through the mount settle until the parent is ready', async () => {
     store().open(portal('parent'));
     store().markOpen('parent');
@@ -172,7 +167,7 @@ describe('switch handoff', () => {
     store().open(portal('child'), 'switch');
     const ref = makeAdapterRef();
     setSheetRef('child', ref);
-    render(tree('child', ref, { detents: [0, '50%'] }, false));
+    render(tree('child', ref, { detents: [0, '50%'] }));
     settle(0);
     await flushFrames(2);
     expect(native().index).toBe(0);
@@ -187,7 +182,9 @@ describe('switch handoff', () => {
     ['switch', 'ios'],
     ['switch', 'android'],
     ['push', 'ios'],
+    ['push', 'android'],
     ['replace', 'ios'],
+    ['replace', 'android'],
   ] as const)(
     'commits the expected inline %s targets on %s',
     async (mode, platform) => {
@@ -236,28 +233,33 @@ describe('switch handoff', () => {
         return () => latest(duration)!;
       };
       const parent = mount('parent', 301);
+      expect(
+        mockNativeProps.find((props) => props.settleDuration === 301)?.index
+      ).toBe(0);
       expect(parent().index).toBe(1);
       await flushFrames();
       act(() => parent().onSettle(1));
 
       const child = mount('child', 302);
-      if (mode === 'switch') {
-        // Mount closed, then commit both targets before any queued frame.
-        // No commit may show two open sheets or two closed ones.
-        expect(commits[0]).toEqual([1, 0]);
-        expect(commits.at(-1)).toEqual([0, 1]);
-        expect(commits).not.toContainEqual([1, 1]);
-        expect(commits).not.toContainEqual([0, 0]);
-      } else {
-        expect(commits[0]).toEqual([1, 1]);
+      expect(commits[0]).toEqual([1, 0]);
+      const target = mode === 'push' ? [1, 1] : [0, 1];
+      expect(commits.at(-1)).toEqual(target);
+      for (const pair of commits) {
+        expect([[1, 0], target]).toContainEqual(pair);
       }
-      expect(parent().index).toBe(mode === 'switch' ? 0 : 1);
-      expect(child().index).toBe(1);
       await flushFrames();
       expect(parent().index).toBe(mode === 'push' ? 1 : 0);
       expect(child().index).toBe(1);
       act(() => child().onSettle(1));
       expect(statusOf('child')).toBe('open');
+      if (mode !== 'push') act(() => parent().onSettle(0));
+      expect(statusOf('parent')).toBe(
+        mode === 'replace' ? undefined : mode === 'push' ? 'open' : 'hidden'
+      );
+      act(() => store().startClosing('child'));
+      await flushFrames();
+      expect(child().index).toBe(0);
+      if (mode !== 'replace') expect(parent().index).toBe(1);
     }
   );
 });
@@ -459,13 +461,9 @@ describe('lifecycle', () => {
       const ref = makeAdapterRef();
       setSheetRef('parent', ref);
       const view = render(
-        tree(
-          'parent',
-          ref,
-          { detents: [0, 250, 500, 1000], defaultIndex: 1 },
-          false
-        )
+        tree('parent', ref, { detents: [0, 250, 500, 1000], defaultIndex: 1 })
       );
+      act(() => ref.current!.expand());
       act(() => {
         native().onSettle(2);
         native().onIndexChange(3);
@@ -475,7 +473,7 @@ describe('lifecycle', () => {
         ref.current!.close();
       });
       view.rerender(
-        tree('parent', ref, { detents: newDetents, defaultIndex: 1 }, false)
+        tree('parent', ref, { detents: newDetents, defaultIndex: 1 })
       );
       act(() => {
         store().markOpen('child');
@@ -493,7 +491,9 @@ describe('lifecycle', () => {
     'uses the child configuration for an unsupported detent',
     ({ detents, expected }) => {
       store().open({ ...portal('child'), initialDetent: '50%' });
-      render(tree('child', makeAdapterRef(), { detents }, false));
+      const ref = makeAdapterRef();
+      render(tree('child', ref, { detents }));
+      act(() => ref.current!.expand());
       expect(native().index).toBe(expected);
     }
   );
@@ -502,28 +502,26 @@ describe('lifecycle', () => {
     'falls back to defaultIndex for invalid initialIndex %s',
     (initialIndex) => {
       store().open(portal('child'), undefined, undefined, { initialIndex });
+      const ref = makeAdapterRef();
       render(
-        tree(
-          'child',
-          makeAdapterRef(),
-          { detents: [0, 100, 200], defaultIndex: 1, defaultExpandedIndex: 2 },
-          false
-        )
+        tree('child', ref, {
+          detents: [0, 100, 200],
+          defaultIndex: 1,
+          defaultExpandedIndex: 2,
+        })
       );
+      act(() => ref.current!.expand());
       expect(native().index).toBe(1);
     }
   );
 
   it('gives an explicit adapter expandedIndex priority over a matching hint', () => {
     store().open({ ...portal('child'), initialDetent: '50%' });
+    const ref = makeAdapterRef();
     render(
-      tree(
-        'child',
-        makeAdapterRef(),
-        { detents: [0, '50%', '100%'], expandedIndex: 2 },
-        false
-      )
+      tree('child', ref, { detents: [0, '50%', '100%'], expandedIndex: 2 })
     );
+    act(() => ref.current!.expand());
     expect(native().index).toBe(2);
   });
 
@@ -578,6 +576,32 @@ describe('lifecycle', () => {
     settle(0);
     expect(statusOf('a')).toBeUndefined();
     expect(stackOf('g1')).toEqual([]);
+  });
+
+  it('ignores a late hide settle while a return is waiting for its child', async () => {
+    unsubscribe = initBottomSheetCoordinator('g1').unsubscribe;
+    renderOpening();
+    await flushFrames();
+    settle(1);
+    const child = makeAdapterRef();
+    child.current = { expand: jest.fn(), close: jest.fn() };
+    setSheetRef('b', child);
+    act(() => {
+      store().open(portal('b'), 'switch');
+    });
+    await flushFrames();
+    act(() => {
+      store().markOpen('b');
+      child.current = null;
+      store().startClosing('b');
+    });
+    settle(0);
+    await flushFrames();
+    expect(native().index).toBe(0);
+    child.current = { expand: jest.fn(), close: jest.fn() };
+    await flushFrames();
+    expect(child.current.close).toHaveBeenCalledTimes(1);
+    expect(native().index).toBe(1);
   });
 
   it('leaves a sheet parked by switch alone when its closed settle arrives', async () => {
@@ -962,6 +986,8 @@ describe('controlled index', () => {
       onIndexChange,
     });
     settle(1);
+    expect(onIndexChange.mock.calls).toEqual([[1, 0]]);
+    onIndexChange.mockClear();
 
     rerender({ detents: [0, 300, 600], expandedIndex: 2, onIndexChange });
 
@@ -1029,6 +1055,8 @@ describe('controlled index', () => {
     const onIndexChange = jest.fn();
     renderOpening({ detents: [0, 300, 600], onIndexChange });
     settle(2);
+    expect(onIndexChange.mock.calls).toEqual([[2, 0]]);
+    onIndexChange.mockClear();
 
     await userSnap(2);
 
@@ -1039,6 +1067,8 @@ describe('controlled index', () => {
     const onIndexChange = jest.fn();
     renderOpening({ onIndexChange });
     settle(1);
+    expect(onIndexChange.mock.calls).toEqual([[1, 0]]);
+    onIndexChange.mockClear();
     setOnBeforeClose('a', () => false);
 
     await userSnap(0);
