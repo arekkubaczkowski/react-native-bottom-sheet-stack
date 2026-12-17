@@ -3,7 +3,7 @@ import BottomSheetOriginal, {
   type BottomSheetProps,
 } from '@gorhom/bottom-sheet';
 import type { BottomSheetMethods } from '@gorhom/bottom-sheet/lib/typescript/types';
-import React, { useImperativeHandle, useRef, useState } from 'react';
+import React, { useImperativeHandle, useRef } from 'react';
 import { useAnimatedReaction } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
@@ -25,7 +25,6 @@ import {
   useSheetPreventDismiss,
 } from '../../store';
 import { createSheetEventHandlers } from '../../bottomSheetCoordinator';
-import { useBottomSheetDefaultIndex } from '../../BottomSheetDefaultIndex.context';
 import { useAdapterBackdrop } from '../../useAdapterBackdrop';
 import { useAdapterRef } from '../../useAdapterRef';
 import { useAnimatedIndex } from '../../useAnimatedIndex';
@@ -80,7 +79,6 @@ export const GorhomSheetAdapter = React.forwardRef<
     const { id } = useBottomSheetContext();
     const ref = useAdapterRef(forwardedRef);
     const contextAnimatedIndex = useAnimatedIndex();
-    const defaultIndex = useBottomSheetDefaultIndex();
     const preventDismiss = useSheetPreventDismiss(id);
 
     // A gorhom backdrop draws inside the sheet, so the sheet owns its backdrop:
@@ -114,15 +112,9 @@ export const GorhomSheetAdapter = React.forwardRef<
       createSheetEventHandlers(id);
 
     const positions = useRef<(() => GorhomPositions | undefined) | null>(null);
-    // Keep an explicitly positioned first mount closed until dynamic sizing has
-    // produced the effective list. Driving the default first causes a visible jump.
-    const [mountIndex] = useState(() => {
-      const sheet = useBottomSheetStore.getState().sheetsById[id];
-      return hasPositionHint(sheet) ? -1 : defaultIndex;
-    });
     const presentation = useRef<
       'closed' | 'closing' | 'waitingForLayout' | 'visible'
-    >(mountIndex === -1 ? 'closed' : 'visible');
+    >('closed');
     const restoreTarget = useRef<number | undefined>(undefined);
     const expand = useStableCallback(() => {
       const sheet = useBottomSheetStore.getState().sheetsById[id];
@@ -184,6 +176,7 @@ export const GorhomSheetAdapter = React.forwardRef<
       handleOpened();
     });
     useImperativeHandle(ref, () => ({
+      isReadyToExpand: () => positions.current?.() !== undefined,
       expand,
       close: () => {
         restoreTarget.current = undefined;
@@ -270,7 +263,7 @@ export const GorhomSheetAdapter = React.forwardRef<
         animationConfigs={config}
         ref={gorhomRef}
         {...props}
-        index={mountIndex}
+        index={-1}
         animatedIndex={contextAnimatedIndex}
         onChange={wrappedOnChange}
         onClose={wrappedOnClose}

@@ -14,6 +14,8 @@ import type { BackdropConfig } from './backdrop.types';
 export interface SheetAdapterRef {
   expand(): void;
   close(): void;
+  /** Optional for adapters that need native layout before they can open. */
+  isReadyToExpand?(): boolean;
   /** One-based open index and configured value, sampled at open time. */
   getVisiblePosition?(): { index: number; detent: SheetDetent } | undefined;
   /** Fallback when the adapter can identify only an open slot. */

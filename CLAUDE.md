@@ -120,8 +120,17 @@ and `handleDismiss` → **`requestClose(id)` when an `onBeforeClose` interceptor
 registered**, otherwise `startClosing()` directly. Routing through `requestClose`
 is what makes a user gesture honour the interceptor — do not simplify it back.
 
-`driveSheetRef` retries a ref call across up to 10 `requestAnimationFrame`s,
-re-checking status each time. The store can reach a terminal status before the
+Each change to the stack produces a single set of adapter commands. The
+coordinator also picks up transitions in progress when the host subscribes.
+SWM and Gorhom mount closed. The host layout effect starts ready commands
+together. A push only opens the new sheet. A switch hides the previous sheet
+and a replace closes it, both alongside the new sheet's opening. Returning
+from a switch also drives both sheets together. If any ref is late or an adapter reports
+`isReadyToExpand() === false`, the set waits for up to 10 animation frames. Unrelated changes can proceed.
+Changing status or leaving the stack invalidates a queued command, even when
+the same id opens again before the next frame.
+
+The store can reach a transition status before the
 adapter mounts (a portal sheet must teleport first); a single attempt silently
 no-ops and wedges the sheet. A sheet stuck at `'closing'` does **not** wedge
 later opens in the group — `group-busy` is `'opening'`-only. It costs
@@ -132,9 +141,9 @@ answering `already-active` for the rest of the session.
 `useAdapterRef` catches up once on mount off the sheet's live status: `'open'` →
 `ref.current.expand()`, `'closing'` → `finishClosing(id)`. The coordinator
 drives status *changes*, so an adapter that replaces another under a live status
-has nobody else to drive it. `'opening'` is left to `driveSheetRef`. A fresh
+has nobody else to drive it. `'opening'` is left to the coordinator. A fresh
 adapter cannot animate a close it never opened, so `'closing'` is ended in the
-store as in `driveSheetRef`'s give-up path — a mid-close remount ends the sheet
+store as on a ref timeout — a mid-close remount ends the sheet
 without re-animating it out. `'hidden'` is deliberately excluded: a
 `switch`-parked sheet sits there *on* the stack and is restored by
 `detachFromGroup`, and `mount()` parks every persistent sheet there with its
@@ -412,7 +421,7 @@ and coordinator only use shared values as somewhere to put a number, and the
 portal components as plumbing. A test that genuinely needs their behaviour should
 unmock at its own scope.
 
-**Frames are driven by hand.** `driveSheetRef` retries across
+**Frames are driven by hand.** The coordinator retries across
 `requestAnimationFrame` and the tests care how many frames elapse, so
 `coordinatorSync.test.ts` stubs it with an explicit queue. Fake timers couple the
 test to how rAF is polyfilled, and `await` inside a fake-timer loop deadlocks.

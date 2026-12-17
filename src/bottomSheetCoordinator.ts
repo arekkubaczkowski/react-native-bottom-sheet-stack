@@ -19,82 +19,113 @@ import { getSheetRef } from './refsMap';
  */
 const REF_CALL_MAX_FRAMES = 10;
 
-/**
- * Calls `action` on the sheet's adapter ref, retrying across frames until the
- * ref exists — and re-checking the status each time, so a sheet that changed
- * its mind mid-wait is not driven to a stale target.
- */
-function driveSheetRef(
-  id: string,
-  expectedStatus: string,
-  action: (ref: NonNullable<ReturnType<typeof getSheetRef>>['current']) => void
-) {
-  let framesLeft = REF_CALL_MAX_FRAMES;
+type Target = Exclude<BottomSheetStatus, 'open'>;
 
-  const attempt = () => {
-    const currentStatus = useBottomSheetStore.getState().sheetsById[id]?.status;
-    if (currentStatus !== expectedStatus) {
-      return;
-    }
+interface Transition {
+  targets: Map<string, Target>;
+  framesLeft: number;
+}
 
-    const ref = getSheetRef(id)?.current;
-    if (ref) {
-      action(ref);
-      return;
-    }
-
-    if (--framesLeft <= 0) {
-      if (__DEV__) {
-        console.warn(
-          `[BottomSheet] Sheet "${id}" reached status "${expectedStatus}" but its ` +
-            'adapter never registered a ref, so the transition could not be driven. ' +
-            'The sheet has been forced to a closed state so the rest of its group ' +
-            'keeps working. Make sure the adapter forwards its ref (see useAdapterRef).'
-        );
-      }
-      // Without a terminal status an 'opening' sheet blocks every later open in
-      // its group, with no way back short of destroyAll().
-      useBottomSheetStore.getState().finishClosing(id);
-      return;
-    }
-
-    requestAnimationFrame(attempt);
-  };
-
-  requestAnimationFrame(attempt);
+function failUnavailableAdapter(id: string, status: Target) {
+  if (__DEV__) {
+    console.warn(
+      `[BottomSheet] Sheet "${id}" reached status "${status}" but its ` +
+        'adapter never registered a ref or became ready to move. ' +
+        'The sheet has been forced to a closed state so the rest of its group ' +
+        'keeps working. Make sure the adapter forwards its ref (see useAdapterRef).'
+    );
+  }
+  useBottomSheetStore.getState().finishClosing(id);
 }
 
 /**
- * Subscribes to store changes and calls adapter ref methods.
- * Direction: Store → Adapter (via SheetAdapterRef)
+ * Each store write describes one transition. The store decides which sheets
+ * open, hide or close. The coordinator starts those targets together, without
+ * needing to know which navigation mode produced them.
  */
 export function initBottomSheetCoordinator(groupId: string) {
-  return useBottomSheetStore.subscribe(
-    (s) =>
-      (s.stackOrderByGroup[groupId] ?? []).map((id) => ({
-        id,
-        status: s.sheetsById[id]?.status,
-      })),
-    (next, prev) => {
-      next.forEach(({ id, status }) => {
-        const prevStatus = prev.find((p) => p.id === id)?.status;
+  const pending = new Set<Transition>();
+  let scheduled = false;
 
-        if (prevStatus === status) {
-          return;
-        }
+  function schedule() {
+    if (scheduled || !pending.size) return;
+    scheduled = true;
+    requestAnimationFrame(() => {
+      scheduled = false;
+      flush('frame');
+      schedule();
+    });
+  }
 
-        switch (status) {
-          case 'opening':
-            driveSheetRef(id, 'opening', (ref) => ref?.expand());
-            break;
-          case 'hidden':
-          case 'closing':
-            driveSheetRef(id, status, (ref) => ref?.close());
-            break;
-        }
+  function flush(phase: 'layout' | 'frame') {
+    // Ref calls can synchronously change the stack. A superseded transition
+    // must never drive a newly opened sheet that happens to reuse the same id.
+    for (const transition of [...pending]) {
+      const { targets } = transition;
+      const commands = Array.from(targets, ([id, status]) => {
+        const ref = getSheetRef(id)?.current;
+        const ready =
+          typeof ref?.expand === 'function' &&
+          typeof ref.close === 'function' &&
+          (status !== 'opening' || ref.isReadyToExpand?.() !== false);
+        return { id, status, ref: ready ? ref : undefined };
       });
+      const missing = commands.filter(({ ref }) => !ref);
+      if (missing.length) {
+        if (phase === 'layout' || --transition.framesLeft > 0) continue;
+        // A failed opening can restore its parent, cancelling a queued hide.
+        for (const { id, status } of missing) {
+          if (pending.has(transition) && targets.delete(id)) {
+            failUnavailableAdapter(id, status);
+          }
+        }
+      }
+      for (const { id, status, ref } of commands) {
+        if (!pending.has(transition)) break;
+        if (!ref || !targets.delete(id)) continue;
+        if (status === 'opening') ref.expand();
+        else ref.close();
+      }
+      pending.delete(transition);
     }
+  }
+
+  const unsubscribe = useBottomSheetStore.subscribe(
+    (s) =>
+      new Map(
+        (s.stackOrderByGroup[groupId] ?? []).map((id) => [
+          id,
+          s.sheetsById[id]?.status,
+        ])
+      ),
+    (next, prev) => {
+      for (const transition of pending) {
+        for (const [id, status] of transition.targets) {
+          if (next.get(id) !== status) transition.targets.delete(id);
+        }
+        if (!transition.targets.size) pending.delete(transition);
+      }
+      const targets = new Map<string, Target>();
+      for (const [id, status] of next) {
+        // On startup, replay pending targets that predate the host effect.
+        if (next !== prev && prev.get(id) === status) continue;
+        if (status && status !== 'open') targets.set(id, status);
+      }
+      if (targets.size) {
+        pending.add({ targets, framesLeft: REF_CALL_MAX_FRAMES });
+        schedule();
+      }
+    },
+    { fireImmediately: true }
   );
+
+  return {
+    flushReady: () => flush('layout'),
+    unsubscribe: () => {
+      unsubscribe();
+      pending.clear();
+    },
+  };
 }
 
 /** Reads the live sheet status outside React. Returns `undefined` if the sheet is absent. */

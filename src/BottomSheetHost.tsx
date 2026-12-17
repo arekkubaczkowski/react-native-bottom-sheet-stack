@@ -1,82 +1,17 @@
-import { useEffect, useRef, type ComponentType, type ReactNode } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  type ComponentType,
+  type ReactNode,
+} from 'react';
 
 import type { SheetRef } from './adapter.types';
-import { useBottomSheetStore, useClearGroup } from './store';
+import { useClearGroup } from './store';
 import { initBottomSheetCoordinator } from './bottomSheetCoordinator';
 import { useBottomSheetManagerContext } from './BottomSheetManager.context';
 import { QueueItem } from './QueueItem';
-import { getSheetRef } from './refsMap';
 import { useSheetRenderData } from './useSheetRenderData';
-
-/**
- * Frames to keep retrying the initial reconcile before giving up — the adapter
- * ref appears a frame or two after the sheet enters the store, and a portal
- * sheet has to teleport its content into the `PortalHost` first.
- */
-const RECONCILE_MAX_FRAMES = 10;
-
-/**
- * Drives sheets that are already mid-transition when the coordinator subscribes.
- *
- * The subscription does not fire for state that predates it, and this host's
- * effect runs *after* the effects of the content rendered beside it — so a sheet
- * opened from an app mount effect writes `'opening'` with nobody listening, and
- * would sit in that status forever, blocking every later open in the group.
- *
- * Only the statuses captured at subscribe time are replayed; anything that moves
- * afterwards belongs to the subscription and must not be driven twice.
- */
-function reconcilePendingTransitions(groupId: string): () => void {
-  const initialState = useBottomSheetStore.getState();
-
-  let pending = (initialState.stackOrderByGroup[groupId] ?? [])
-    .map((id) => ({ id, status: initialState.sheetsById[id]?.status }))
-    .filter(
-      ({ status }) =>
-        status === 'opening' || status === 'closing' || status === 'hidden'
-    );
-
-  let framesLeft = RECONCILE_MAX_FRAMES;
-  let cancelled = false;
-
-  const attempt = () => {
-    if (cancelled) {
-      return;
-    }
-
-    const { sheetsById } = useBottomSheetStore.getState();
-
-    pending = pending.filter(({ id, status }) => {
-      if (sheetsById[id]?.status !== status) {
-        return false;
-      }
-
-      const ref = getSheetRef(id)?.current;
-      if (!ref) {
-        return true;
-      }
-
-      if (status === 'opening') {
-        ref.expand();
-      } else {
-        ref.close();
-      }
-      return false;
-    });
-
-    if (pending.length > 0 && --framesLeft > 0) {
-      requestAnimationFrame(attempt);
-    }
-  };
-
-  if (pending.length > 0) {
-    requestAnimationFrame(attempt);
-  }
-
-  return () => {
-    cancelled = true;
-  };
-}
 
 export interface SheetWrapperProps {
   id: string;
@@ -133,14 +68,23 @@ export function BottomSheetHost({ SheetWrapper }: BottomSheetHostProps) {
 
   useSheetWrapperIdentityWarning(SheetWrapper);
 
-  useEffect(() => {
-    const unsubscribe = initBottomSheetCoordinator(groupId);
-    const cancelReconcile = reconcilePendingTransitions(groupId);
+  const coordinator = useRef<ReturnType<
+    typeof initBottomSheetCoordinator
+  > | null>(null);
+  useLayoutEffect(() => {
+    const active = initBottomSheetCoordinator(groupId);
+    coordinator.current = active;
     return () => {
-      cancelReconcile();
-      unsubscribe();
+      coordinator.current = null;
+      active.unsubscribe();
     };
   }, [groupId]);
+
+  // Descendant imperative handles are attached. Start ready transitions before
+  // passive effects can occupy JS, leaving late portal refs to the frame retry.
+  useLayoutEffect(() => {
+    coordinator.current?.flushReady();
+  }, [sheetRenderData, groupId]);
 
   useEffect(() => {
     return () => {

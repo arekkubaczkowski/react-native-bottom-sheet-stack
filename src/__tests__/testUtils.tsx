@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { act } from '@testing-library/react-native';
 
 import { BottomSheetContext } from '../BottomSheet.context';
 import { BottomSheetManagerProvider } from '../BottomSheetManager.provider';
@@ -78,4 +79,18 @@ export function setupSheetTest() {
   afterEach(() => {
     jest.restoreAllMocks();
   });
+}
+
+// The RN Jest preset implements rAF with a zero-delay timer. Advancing a
+// millisecond clock can exhaust every retry before a delayed view appears.
+export function mockAnimationFrames() {
+  const queue: ((time: number) => void)[] = [];
+  jest
+    .spyOn(global, 'requestAnimationFrame')
+    .mockImplementation((callback) => queue.push(callback));
+  return () => {
+    act(() => {
+      for (const callback of queue.splice(0)) callback(0);
+    });
+  };
 }
